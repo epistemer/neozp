@@ -7,8 +7,8 @@ repository.
 ## 2026-11-28: searching routes that have parameters (H5)
 
 Decided by epistemer, after a review of zp's global search. The design is
-[ADR 0002](adr/0002-route-search-parameters.md). Its names wait for the
-lock of handlers A9 and ui A10.
+[ADR 0002](adr/0002-route-search-parameters.md). epistemer locked handlers
+A9 and ui A10 the same day with the defaults of P1–P11.
 
 1. **`//h:search` stays opt-in.** Any GET page may be marked, with or
    without parameters. A route with parameters opens a form for them.

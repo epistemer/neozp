@@ -1,8 +1,7 @@
 # 0002: Searching routes that have parameters
 
-- **Status:** accepted in principle by epistemer on 2026-11-28 (answers 1–3).
-  The names in "Questions for the lock" wait for the lock of handlers A9 and
-  ui A10.
+- **Status:** accepted by epistemer on 2026-11-28: answers 1–3, then the
+  lock of handlers A9 and ui A10 with the defaults of P1–P11.
 - **Binds:** handlers, ui.
 - **Resolves:** decision H5 (deferred on 2026-11-24), Confab's finding F13.
 
