@@ -46,6 +46,15 @@ of 2026-11-24.
 The first additions, and why ui needs each, are in htmz's
 docs/interface.md (Z1) and ui's amendment A11.
 
+### D9. A GET never changes state
+
+Decided by epistemer on 2026-11-28, answering ui's A11 question W13:
+"security first. GET must never alter any state, even if it's the user
+locale". It binds every package. A route that sets a cookie, writes a
+store, or signs someone in or out takes POST or another unsafe method,
+however small the change. ui's locale menu is a POST form for this
+reason.
+
 ## 2026-11-24: answers to the review of 2026-11-23
 
 Decided by epistemer. The questions and their evidence are in
