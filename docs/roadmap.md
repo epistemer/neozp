@@ -33,6 +33,7 @@ and [the decisions](decisions.md) that answered it.
 | ☐ | One end-to-end browser test: sign in, create and publish an event, review a talk | in CI |
 | ☐ | A detail page with tabs and an embedded table (a speaker and their talks) | its findings recorded |
 | ☐ | ui catalogue stories for Confab's own components | in CI |
+| ☐ | The command palette with parameter forms ([ADR 0002](adr/0002-route-search-parameters.md)): handlers A9 and ui A10 locked and released, Confab's `/search` page deleted | F13 closed |
 | ☐ | Check that two commands of one app (`seed`, `serve`) can share the bbolt file | answered |
 
 ## I3: Confab iteration 3, people

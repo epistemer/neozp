@@ -4,6 +4,22 @@ Decisions that bind more than one package, newest first. Each says who
 decided, when, and what it rests on. A package's own decisions stay in its
 repository.
 
+## 2026-11-28: searching routes that have parameters (H5)
+
+Decided by epistemer, after a review of zp's global search. The design is
+[ADR 0002](adr/0002-route-search-parameters.md). Its names wait for the
+lock of handlers A9 and ui A10.
+
+1. **`//h:search` stays opt-in.** Any GET page may be marked, with or
+   without parameters. A route with parameters opens a form for them.
+2. **A parameter names its source**, a suggestions route:
+   `//h:param <name> from <key>`, which is zp's `p[id]:entity`. The
+   route-level `//h:entity` is retired. An entity route is a searchable
+   route whose single parameter has a source.
+3. **The glue is a nested ui module,** `ui/palette`, which requires
+   handlers. handlers owns a parameter's kind and source and builds a link
+   from filled values. ui owns the palette and chooses each input's widget.
+
 ## 2026-11-24: answers to the review of 2026-11-23
 
 Decided by epistemer. The questions and their evidence are in
@@ -73,9 +89,8 @@ text was the value itself.
 
 ### Deferred
 
-- **Searching routes that have parameters** (H5). epistemer has an idea of
-  a parameter form, to discuss before handlers' search hits or ui's
-  command palette change.
+- ~~**Searching routes that have parameters** (H5).~~ Decided on
+  2026-11-28, above.
 - **Forking htmx v2** (H6, U2), raised by epistemer. It holds handlers'
   method override for no-script actions and ui serving htmx.
 
