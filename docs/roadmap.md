@@ -33,6 +33,7 @@ and [the decisions](decisions.md) that answered it.
 | ☐ | One end-to-end browser test: sign in, create and publish an event, review a talk | in CI |
 | ☐ | A detail page with tabs and an embedded table (a speaker and their talks) | its findings recorded |
 | ☐ | ui catalogue stories for Confab's own components | in CI |
+| ☑ | The command palette with parameter forms ([ADR 0002](adr/0002-route-search-parameters.md)): handlers A9 and ui A10 locked and released (handlers v0.5.0, ui v0.6.0 and `palette/v0.6.0`, 2026-11-28), Confab's `/search` page deleted | [epistemer/example#3](https://github.com/epistemer/example/pull/3) (2026-11-28): F13 closed; F36 (`palette.Page` without the request, a Decision for epistemer) and F37 found |
 | ☐ | Check that two commands of one app (`seed`, `serve`) can share the bbolt file | answered |
 
 ## I3: Confab iteration 3, people
