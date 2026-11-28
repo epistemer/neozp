@@ -20,6 +20,32 @@ A9 and ui A10 the same day with the defaults of P1–P11.
    handlers. handlers owns a parameter's kind and source and builds a link
    from filled values. ui owns the palette and chooses each input's widget.
 
+## 2026-11-28: htmx v2 forked as htmz
+
+Decided by epistemer, answering the Decision item "fork htmx v2? (H6, U2)"
+of 2026-11-24.
+
+### D8. htmz, neozp's twelfth package
+
+- **The fork.** htmx 2.0.11 is forked as
+  [epistemer/htmz](https://github.com/epistemer/htmz). Claude owns it
+  until `v1.0.0`, on the terms of the other packages (its
+  docs/ownership.md).
+- **Additive.** htmx 2's attributes, events and defaults keep their
+  meaning. htmz adds config keys, attributes and events, and fixes bugs,
+  so upstream 2.x releases still merge.
+- **ui serves it.** ui's `theme` embeds a pinned htmz build and loads it
+  before ui's script, with ui's htmx config. This closes Confab's F6
+  (ui's U2).
+- **ui assumes it.** With script on, ui's script may assume htmz is
+  there. Pages without script work as before.
+- **Not answered by the fork: H6 / F18.** A non-POST action with script
+  off runs no htmz at all, so whether handlers honours `_method` stays
+  handlers' own Decision item.
+
+The first additions, and why ui needs each, are in htmz's
+docs/interface.md (Z1) and ui's amendment A11.
+
 ## 2026-11-24: answers to the review of 2026-11-23
 
 Decided by epistemer. The questions and their evidence are in
@@ -91,8 +117,8 @@ text was the value itself.
 
 - ~~**Searching routes that have parameters** (H5).~~ Decided on
   2026-11-28, above.
-- **Forking htmx v2** (H6, U2), raised by epistemer. It holds handlers'
-  method override for no-script actions and ui serving htmx.
+- ~~Forking htmx v2~~ (H6, U2): decided on 2026-11-28, D8. H6 stays
+  open in handlers.
 
 ## 2026-11-16: moving zp is out of scope
 

@@ -35,6 +35,7 @@ and [the decisions](decisions.md) that answered it.
 | ☐ | ui catalogue stories for Confab's own components | in CI |
 | ☑ | The command palette with parameter forms ([ADR 0002](adr/0002-route-search-parameters.md)): handlers A9 and ui A10 locked and released (handlers v0.5.0, ui v0.6.0 and `palette/v0.6.0`, 2026-11-28), Confab's `/search` page deleted | [epistemer/example#3](https://github.com/epistemer/example/pull/3) (2026-11-28): F13 closed; F36 (`palette.Page` without the request, a Decision for epistemer) and F37 found |
 | ☐ | Check that two commands of one app (`seed`, `serve`) can share the bbolt file | answered |
+| ☐ | Confab deletes its vendored htmx and `htmx-config` meta once ui serves htmz (D8; ui v0.7.0) | F6 closed |
 
 ## I3: Confab iteration 3, people
 
@@ -64,6 +65,7 @@ iteration's code as its need (D5).
 | 1 | [messages](https://github.com/epistemer/messages) | Confab's outbox; auth's `Sender` | brief written and reviewed (2026-11-24); questions with epistemer |
 | 2 | [files](https://github.com/epistemer/files) | Confab's `files.go`; ui's uploads, which store nothing | repository created (2026-11-24) |
 | 3 | [jobs](https://github.com/epistemer/jobs) | I4's job; zp's scheduler as corroboration | repository created (2026-11-24) |
+| — | [htmz](https://github.com/epistemer/htmz) | htmx 2.0.11, forked (D8, 2026-11-28); ui's workarounds as its first additions | forked; Z0 bootstrap next, ui A11 alongside |
 
 Each starts with a brief, then a locked interface, under the same terms as
 the other packages.
