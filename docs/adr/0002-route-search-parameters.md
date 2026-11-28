@@ -67,8 +67,8 @@ fact.
 | Concern | Owner |
 |---|---|
 | Which routes are searchable, views or entity routes; filtering by the guard | handlers (exists) |
-| A parameter's kind (`KindString`, `KindBool`, `KindInt` and `KindUint` with bits, `KindText`; `Rest`) and its source | handlers: `Param.Kind`, `Param.Bits`, `Param.From` (A9) |
-| Filled string values to a `Link`, parsed as the binder parses them, or `ErrBadParam` | handlers: `Table.Link` with a generated resolver per route (A9). Only generated code can call a text type's `UnmarshalText` |
+| A parameter's kind (`KindString`, `KindBool`, `KindInt` and `KindUint` with bits, `KindText`; `Rest`) and its source | handlers: `Param.Kind`, `Param.Bits`, `Param.From`, and `Param.Canon` for text types (A9) |
+| Filled string values to a `Link`, parsed as the binder parses them, or `ErrBadParam` | handlers: `Table.Link`, generic but for text types, which it reads through the generated `Param.Canon` (A9). Only generated code can call a text type's `UnmarshalText` |
 | A hit's link for a route without parameters | handlers: `Hit.Link` (A9) |
 | The palette element: modes, chip, keyboard, results, opening the form | ui root, `ui/components` (A10) |
 | Kind to widget, the form dialog, and the search, form and go steps | `ui/palette` (A10), as methods that the app's own routes call, so that auth, recovery and labels stay in handlers' table |
@@ -86,10 +86,12 @@ fact.
 - **Any other route with parameters** opens a dialog with the form:
   - String and Text kinds get a text input (Text checked by its `Canon`).
   - Bool gets a checkbox, which isn't required.
-  - Int and Uint up to 32 bits get a number input, limited by bits.
-  - 64-bit integers get a numeric text input with a 64-bit parse rule.
-  - A parameter with a source also gets a remote select, and keeps its
-    kind's rule.
+  - Int up to 32 bits and Uint under 32 bits get a number input, limited
+    by bits.
+  - Larger integers get a numeric text input with a parse rule at their
+    bits.
+  - A parameter with a source gets a remote select instead (a text input
+    for a record's name), and keeps its kind's check on the chosen value.
   - Submitting it goes through `Table.Link`. A bad value gets 422 and the
     form again. A good one redirects with handlers/middleware's `Redirect`.
 - **A view** keeps zp's chip: Enter opens it with ui tables' `q`. **A view
@@ -105,7 +107,7 @@ fact.
 | P1 | Kind names | **`handlers.ParamKind`: `KindString, KindBool, KindInt, KindUint, KindText`; `Rest` stays a bool** | handlers A9 |
 | P2 | A link from values | **`(*Table).Link(key string, v url.Values) (Link, error)`; `ErrNotFound` for an unknown key, `ErrBadParam` with the parameter's label** | handlers A9 |
 | P3 | Dependent sources (a talk filtered by its event), and sources in another package | **Not this round: a source has no parameters and is in the same package, and `gen` says so** | handlers A9 |
-| P4 | 64-bit integers | **A numeric text field with a 64-bit parse rule; `Table.Link` stays the check** | ui A10 |
+| P4 | Integers beyond a 32-bit `int` | **A numeric text field with a parse rule at their bits; `Table.Link` stays the check** | ui A10 |
 | P5 | The labeler a remote select needs (`listing.Labeler`) | **One per source key, given to `palette.New` (`palette.Labels(key, l)`); without one, the raw value shows** | ui A10 |
 | P6 | Prefixes and shortcut | **`/` views, `@` entities, `/` to focus** | ui A10 |
 | P7 | A view with parameters | **Its form gets an optional, empty `q` field** | ui A10 |
@@ -134,5 +136,5 @@ fact.
   lock, handlers v0.5.0, then ui v0.6.0 with `palette/v0.6.0`, then Confab.
 - The drafts are [epistemer/handlers#29](https://github.com/epistemer/handlers/pull/29)
   and [epistemer/ui#56](https://github.com/epistemer/ui/pull/56), reviewed
-  together by Gemini 4 Hydrogen (High) on 2026-11-28 (handlers review 0009,
-  ui review 0027).
+  together by Gemini 4 Hydrogen (High), and their fixes by Gemini 4 Argon
+  (Medium), on 2026-11-28 (handlers review 0009, ui review 0027).
