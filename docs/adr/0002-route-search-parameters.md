@@ -67,7 +67,7 @@ fact.
 | Concern | Owner |
 |---|---|
 | Which routes are searchable, views or entity routes; filtering by the guard | handlers (exists) |
-| A parameter's kind (`String`, `Bool`, `Int` and `Uint` with bits, `Text`; `Rest`) and its source | handlers: `Param.Kind`, `Param.Bits`, `Param.From` (A9) |
+| A parameter's kind (`KindString`, `KindBool`, `KindInt` and `KindUint` with bits, `KindText`; `Rest`) and its source | handlers: `Param.Kind`, `Param.Bits`, `Param.From` (A9) |
 | Filled string values to a `Link`, parsed as the binder parses them, or `ErrBadParam` | handlers: `Table.Link` with a generated resolver per route (A9). Only generated code can call a text type's `UnmarshalText` |
 | A hit's link for a route without parameters | handlers: `Hit.Link` (A9) |
 | The palette element: modes, chip, keyboard, results, opening the form | ui root, `ui/components` (A10) |
@@ -76,41 +76,42 @@ fact.
 ### Flows
 
 - **A route without parameters** navigates to `Hit.Link`.
-- **An entity route** is derived, not declared: a searchable route whose
-  single parameter has a `from`. The palette runs it inline, as zp did: a
+- **An entity route** is derived, not declared: a searchable route that
+  isn't a view and whose single parameter has a `from`. The palette runs it inline, as zp did: a
   chip, then the source's suggestions, then go.
   - The URL is built from the chosen route and the chosen value, so two
     routes that share a source each reach their own page.
   - In `@` mode only entity routes are listed. In the default mode they are
     listed with the rest.
 - **Any other route with parameters** opens a dialog with the form:
-  - String and Text kinds get a text input.
-  - Bool gets a checkbox.
-  - Int and Uint get a number input, limited by bits.
-  - A value beyond `int` gets a text input with a digits rule.
-  - A parameter with a source gets a remote select.
+  - String and Text kinds get a text input (Text checked by its `Canon`).
+  - Bool gets a checkbox, which isn't required.
+  - Int and Uint up to 32 bits get a number input, limited by bits.
+  - 64-bit integers get a numeric text input with a 64-bit parse rule.
+  - A parameter with a source also gets a remote select, and keeps its
+    kind's rule.
   - Submitting it goes through `Table.Link`. A bad value gets 422 and the
     form again. A good one redirects with handlers/middleware's `Redirect`.
 - **A view** keeps zp's chip: Enter opens it with ui tables' `q`. **A view
-  with parameters** (Confab's `translations/{locale}`) gets a `q` field in
-  its form.
-- The guard is asked about the target route before a form is shown and before
-  any redirect.
+  with parameters** (Confab's `translations/{locale}`) opens the form, with
+  an optional, empty `q` field.
+- Before a form is shown and before any redirect, the target must be a
+  searchable GET page that the guard admits; otherwise it is not found.
 
 ## Questions for the lock (defaults in bold)
 
 | # | Question | Default | Where |
 |---|---|---|---|
-| P1 | Kind names | **`handlers.ParamKind`: `String, Bool, Int, Uint, Text`; `Rest` stays a bool** | handlers A9 |
+| P1 | Kind names | **`handlers.ParamKind`: `KindString, KindBool, KindInt, KindUint, KindText`; `Rest` stays a bool** | handlers A9 |
 | P2 | A link from values | **`(*Table).Link(key string, v url.Values) (Link, error)`; `ErrNotFound` for an unknown key, `ErrBadParam` with the parameter's label** | handlers A9 |
-| P3 | Dependent sources (a talk filtered by its event) | **Not this round: a source has no parameters, and `gen` says so** | handlers A9 |
-| P4 | Values beyond `int` | **A text field with a digits rule; handlers' parsing stays the check** | ui A10 |
+| P3 | Dependent sources (a talk filtered by its event), and sources in another package | **Not this round: a source has no parameters and is in the same package, and `gen` says so** | handlers A9 |
+| P4 | 64-bit integers | **A numeric text field with a 64-bit parse rule; `Table.Link` stays the check** | ui A10 |
 | P5 | The labeler a remote select needs (`listing.Labeler`) | **One per source key, given to `palette.New` (`palette.Labels(key, l)`); without one, the raw value shows** | ui A10 |
 | P6 | Prefixes and shortcut | **`/` views, `@` entities, `/` to focus** | ui A10 |
-| P7 | A view with parameters | **Its form gets a `q` field, prefilled with the typed text** | ui A10 |
+| P7 | A view with parameters | **Its form gets an optional, empty `q` field** | ui A10 |
 | P8 | The palette's endpoints | **Three app routes calling `palette.Search`, `Form` and `Go`, not a mounted mux** | ui A10 |
 | P9 | Query parameters | **Out of scope: handlers declares only path parameters (its §16)** | handlers A9 |
-| P10 | Module name | **`github.com/epistemer/ui/palette`, versioned with ui** | ui A10 |
+| P10 | Module name | **`github.com/epistemer/ui/palette`, tagged `palette/vX.Y.Z` with ui's versions** | ui A10 |
 | P11 | Entity routes and `//h:search` | **An entity route must be marked like any other** | handlers A9 |
 
 ## Consequences
@@ -130,4 +131,8 @@ fact.
   - its three `//h:entity` lines go;
   - F13 closes when the workaround is gone.
 - The order of work: the drafts (handlers A9, ui A10), a pre-lock review, the
-  lock, handlers v0.5.0, then ui v0.6.0 with `ui/palette`, then Confab.
+  lock, handlers v0.5.0, then ui v0.6.0 with `palette/v0.6.0`, then Confab.
+- The drafts are [epistemer/handlers#29](https://github.com/epistemer/handlers/pull/29)
+  and [epistemer/ui#56](https://github.com/epistemer/ui/pull/56), reviewed
+  together by Gemini 4 Hydrogen (High) on 2026-11-28 (handlers review 0009,
+  ui review 0027).
