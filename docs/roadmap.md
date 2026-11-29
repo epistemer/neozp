@@ -28,8 +28,8 @@ and [the decisions](decisions.md) that answered it.
 
 | ✓ | Item | Done when |
 |---|---|---|
-| ☐ | Confab's CI: genx check, vet, handlers vet, tests against Postgres | green on tags |
-| ☐ | A nightly build of Confab against every package's `main` | green, or a finding filed |
+| ☑ | Confab's CI: genx check, vet, handlers vet, tests against Postgres | [epistemer/example#8](https://github.com/epistemer/example/pull/8) (2026-11-29): green on tags (the versions in `go.mod`), on every push to `main` and every pull request, with tests against a PostgreSQL service; running its steps the first time found F44 (oapi-codegen's output went stale outside genx), closed in the same PR |
+| ☑ | A nightly build of Confab against every package's `main` | [epistemer/example#8](https://github.com/epistemer/example/pull/8) (2026-11-29): green against every neozp module's default branch (`main`; `master` for htmz); a red night opens an issue labelled `nightly`, which triage records in Confab's `docs/findings.md` |
 | ☐ | One end-to-end browser test: sign in, create and publish an event, review a talk | in CI |
 | ☐ | A detail page with tabs and an embedded table (a speaker and their talks) | its findings recorded |
 | ☐ | ui catalogue stories for Confab's own components | in CI |
