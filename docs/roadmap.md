@@ -62,7 +62,7 @@ iteration's code as its need (D5).
 
 | Order | Package | Starts from | State |
 |---|---|---|---|
-| 1 | [messages](https://github.com/epistemer/messages) | Confab's outbox; auth's `Sender` | brief written and reviewed (2026-11-24); questions with epistemer |
+| 1 | [messages](https://github.com/epistemer/messages) | Confab's outbox; auth's `Sender` | v0.1.0 released 2026-11-29 (root, webpush, messagesschema, authmessages): interface locked the same day, push in v0.1 (Q7); Confab delivers auth's messages through it ([example#5](https://github.com/epistemer/example/pull/5)); findings F38–F43 with epistemer |
 | 2 | [files](https://github.com/epistemer/files) | Confab's `files.go`; ui's uploads, which store nothing | repository created (2026-11-24) |
 | 3 | [jobs](https://github.com/epistemer/jobs) | I4's job; zp's scheduler as corroboration | repository created (2026-11-24) |
 | — | [htmz](https://github.com/epistemer/htmz) | htmx 2.0.11, forked (D8, 2026-11-28); ui's workarounds as its first additions | forked; Z0 bootstrap next, ui A11 alongside |
