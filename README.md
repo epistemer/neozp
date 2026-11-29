@@ -1,7 +1,8 @@
 # neozp
 
 The home of decisions that span more than one neozp package. neozp is a Go
-framework built as eight separate libraries:
+framework built as twelve separate libraries (files and jobs are not yet
+released):
 
 | Package | What it does |
 |---|---|
@@ -13,6 +14,10 @@ framework built as eight separate libraries:
 | [auth](https://github.com/epistemer/auth) | sign-in flows, sessions, devices, passkeys, OpenID Connect, permissions |
 | [handlers](https://github.com/epistemer/handlers) | routes from comment directives and OpenAPI, with labels and permissions |
 | [ui](https://github.com/epistemer/ui) | forms, tables, actions and components for Go and templ |
+| [messages](https://github.com/epistemer/messages) | email, SMS and Web Push through a bbolt outbox, in the reader's locale |
+| [files](https://github.com/epistemer/files) | file storage (a stub; its brief is next, D5) |
+| [jobs](https://github.com/epistemer/jobs) | background jobs (a stub; its brief waits for Confab's first job) |
+| [htmz](https://github.com/epistemer/htmz) | an additive fork of htmx 2, which ui serves (D8) |
 
 Each package keeps its own design, interface and roadmap in its repository.
 This repository holds only what belongs to none of them alone:
@@ -21,8 +26,10 @@ This repository holds only what belongs to none of them alone:
 - [docs/roadmap.md](docs/roadmap.md): the integration roadmap, the work
   that crosses packages.
 - [docs/adr/](docs/adr/): neozp-wide ADRs.
+- [docs/audits/](docs/audits/) and [docs/reports/](docs/reports/): audits
+  and progress reports across the packages.
 
-The framework is checked by an app built on all eight packages,
+The framework is checked by an app built on the released packages,
 [Confab](https://github.com/epistemer/example). Its
 [findings](https://github.com/epistemer/example/blob/main/docs/findings.md)
 are the evidence most decisions here rest on, and its
