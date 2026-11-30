@@ -4,6 +4,66 @@ Decisions that bind more than one package, newest first. Each says who
 decided, when, and what it rests on. A package's own decisions stay in its
 repository.
 
+## 2026-11-30: answers to the progress report of 2026-11-29
+
+Decided by epistemer, who took the recommendations given after the
+[progress report](reports/2026-11-29-progress.md) (its §6) on every
+item. The evidence was RFC 9110's definition of a safe method, RFC 8058,
+magic-link vendors' reports of mail scanners, and RFC 9700.
+
+### D10. What D9 forbids, and its one exception
+
+D9 stands, read as HTTP defines a safe method (RFC 9110 §9.2.1): a GET
+does nothing the visitor would be accountable for, so a robot fetching it
+(a mail scanner, an unfurler, a prefetch) changes nothing anyone would
+object to. Two consequences:
+
+- **Not a change of state:** removing a one-shot cookie the server set for
+  this very navigation, such as a flash (D9 H1). handlers' `Flash` stays as
+  it is.
+- **The one exception:** the callback of a redirect-based protocol, such
+  as OpenID Connect, may finish on the GET what the protocol finishes there
+  (proving the code, linking or creating the user, a second factor, the
+  session). Every mainstream library does this, RFC 9700 asks only for
+  PKCE, state or nonce and exact redirect matching, and the URL comes from
+  the provider's redirect, never from a mail. The handler sets
+  `Cache-Control: no-store` and `Referrer-Policy: no-referrer` first (D9
+  A2, option b).
+
+Everything else follows D9 strictly:
+
+- **Links in mail (D9 A1).** A recovery or invitation link's GET renders a
+  page with a POST form and writes nothing. `Follow` and `Accept` run only
+  in the POST. Severity low: no account can be taken, but robots calling
+  `Follow` already cost auth two review findings, and the audit trail
+  recorded acceptances no person made. auth adds no read-only `Peek`.
+- **Destructive actions on a link (D9 U1).** ui's `Resolve` panics when a
+  `Danger` action, or a `Confirm` action that isn't a `Dialog`, is bound to
+  a GET link.
+
+### D11. No method override; non-POST actions need script (H6, F18)
+
+handlers honours no `_method` (H6 dropped). ui's contract says a DELETE,
+PATCH or PUT action needs script; tables still list, filter and page
+without it. An app that wants an action to work without script declares
+its route POST. This closes Confab's F18.
+
+### D12. Smaller answers
+
+- **R1.** D2's findings include the audits' findings, not only Confab's.
+  D9 A1 counts against auth until it is fixed.
+- **R2.** ui's script budget is 36 KiB gzipped (36,864 bytes), up from
+  32 KiB. ui serves its assets gzipped, so the budget is what a client
+  receives.
+- **R3.** `handlers/middleware` takes request ids, access logs, security
+  headers, compression, health checks and rate limiting into its backlog
+  (D4). Migrations stay with the app, with golang-migrate as zp does.
+  Per-user table state goes to ui's backlog until an app asks.
+- **ui W19.** No chips with errors: a rejected table state's errors stay
+  in the reopened filter dialog.
+- **auth's `Message` gains `Label` and `Client`** (messages S3, F3),
+  additive, in auth's next minor release.
+
 ## 2026-11-28: searching routes that have parameters (H5)
 
 Decided by epistemer, after a review of zp's global search. The design is
@@ -126,8 +186,8 @@ text was the value itself.
 
 - ~~**Searching routes that have parameters** (H5).~~ Decided on
   2026-11-28, above.
-- ~~Forking htmx v2~~ (H6, U2): decided on 2026-11-28, D8. H6 stays
-  open in handlers.
+- ~~Forking htmx v2~~ (H6, U2): decided on 2026-11-28, D8. H6 was
+  dropped on 2026-11-30, D11.
 
 ## 2026-11-16: moving zp is out of scope
 
