@@ -15,7 +15,7 @@ Classes:
 - **3**: an additive internal change under the owner's terms.
 - **4**: already decided by D1–D12 or an earlier answer.
 
-Result: 17 L, 1 L with a no-op default, 1 class 2 (bookkeeping, done), 8
+Result: 16 L and 1 L with a no-op default (the 17 Ready Decisions), 1 class 2 (bookkeeping, done), 8
 backlog items already triaged (A 40, B 25, C 0 in
 [backlog-triage-2026-12-01.md](backlog-triage-2026-12-01.md)); no class 1, 3
 or 4.
