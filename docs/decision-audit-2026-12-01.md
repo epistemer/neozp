@@ -39,6 +39,8 @@ or 4.
 | messages: F64, `Once` | L | A new Send option. |
 | messages: F60, `retry.max_age` | L | Looked at hardest. ADR 0003 and the brief say the limits are "measured from max(Send, NotBefore)" and interface §6 gives `ReasonRetryLimit` for "max retry age was exhausted"; the default (count from the first attempt) changes that documented origin and the outbox's guarantees (ownership: reserved). A narrower fix, never failing an untried message and keeping the origin, is not documented either, so it is added to the item as an alternative, not done. |
 | auth: should a StepUp flow need a session | L (no-op default) | The default is to keep today's behaviour, which section 7's contract tests rely on; nothing to implement either way. Taking the defaults closes it. |
+| messages: F77, Web Push's keys are required by every command that uses the group | L | `messagesschema.WebPush()` marks the three VAPID keys `Required()` in a fragment messages pins (ownership: exported names and shipped keys are reserved). Tried app-side on 2026-12-01: a seed-only `Messages` group without `WebPush()` is refused by cfgx ("command Seed uses group `messages` … which isn't passed to dsl.App"), since one app has one key tree. Confab keeps its development key pair; the change is in messagesschema. |
+| ui: F78, a remote source's label is one column | L | `remote.New(list, key, label)` is ui A11's signature (docs/w-interface.md); a label built from the row is a new function. |
 | ui: backlog Decision | A 1, B 4, Done 1 | The default slot is new API; the rest wait for a second ui package or a measurement; the recovering wrapper was done in ui#70. |
 | cfgx, i18n, genx, models, errors, auth, handlers: backlogs | A/B | Triaged line by line in [backlog-triage-2026-12-01.md](backlog-triage-2026-12-01.md): none is internal and ungated. |
 | jobs: repository created, brief waits | 2 | The brief and its review are merged (jobs#1, #2) and its questions are their own item; the milestone item was set to Done and its body updated. |
@@ -48,3 +50,10 @@ something an ownership.md reserves, and the two the review looked at hardest
 (F60, F42) do so on a reading of the documents, quoted above. A different
 reading of F60 would make it a bug fix in messages; the one-line change is
 named in the item so epistemer can say so.
+
+**Addendum (2026-12-01, after Confab's iterations 3–5).** The items added since
+(F77, F78) were put through the same test. Confab's findings F79 (SMS, left
+unused on purpose) and F80 (a flash isn't shown to a page loaded by
+`fetch(..., {redirect: 'manual'})`) are observations with no action, and F66–F76
+are closed. F77 was also tried app-side (above) and cannot be done there.
+Nothing else was implemented in a package.
