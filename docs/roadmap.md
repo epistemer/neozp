@@ -49,6 +49,21 @@ Done when every auth flow runs in Confab, and resource scope and API keys
 have a real app asking for them (auth's interface §9, handlers' backlog
 item 3).
 
+Progress (2026-12-01):
+
+- **Part A done** ([example#14](https://github.com/epistemer/example/pull/14)):
+  a second population (speakers) through one auth, a speaker portal
+  (`/portal`, its own routes package) scoped to the speaker's own talks,
+  staff and speaker invitations, and account recovery, each with a browser
+  test; the mailed links' GETs write nothing and their POSTs do the work
+  (D10). Findings F47–F51 in Confab's `docs/findings.md`: F47, auth has no
+  permission on one resource, is a Decision on the board (the portal's scope
+  is the app's check until then); F48 is a recipe in the handlers skill
+  ([handlers#37](https://github.com/epistemer/handlers/pull/37)).
+- **Still to do:** passkeys, OpenID Connect against a local provider, TOTP,
+  step-up before a dangerous action (`auth.Within`), auth's `Recorder` behind
+  an activity page (F50 waits for it), and partner API keys.
+
 ## I4: Confab iteration 4, background work
 
 A call for papers that closes at a date (a job), reminder emails from
