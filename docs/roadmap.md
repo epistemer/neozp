@@ -70,8 +70,22 @@ Progress (2026-12-01):
   the board; F53 (a boosted body submits a script-owned form twice) is a note
   in ui's skill; F50 is closed by design (`Send` only queues; a refused
   delivery shows in messages' state, which is part C's activity page).
-- **Still to do (part C):** auth's `Recorder` behind an activity page and
-  partner API keys.
+- **Part C done** ([example#16](https://github.com/epistemer/example/pull/16)):
+  an activity page fed by auth's `Recorder` and messages' `Recorder` (a ui
+  table over a view; a delivery's state sits beside the sign-in that asked
+  for it), partner API keys (created, shown once, listed, revoked; a key
+  reaches only the permission routes it names and its owner still holds), and
+  the remove-a-passkey and unlink-an-identity buttons in the browser. Findings
+  F56–F58: F56 (auth has no API keys; Confab wrote 190 lines of its own) and
+  F58 (messages' event doesn't say for whom) are Decisions on the board; F57
+  is an observation; F53 was looked at again and isn't a ui bug.
+
+**I3 is complete** (2026-12-01): every auth flow runs in Confab, each with a
+browser test. What stays open is for epistemer, all Decisions on the board
+with defaults: auth F47 (a permission on one resource) and F56 (API keys),
+handlers F52 (a route that asks for a fresh proof), auth/passkey and ui F54
+(the passkey glue, a QR code), messages F58, and F37 (`handlers gen` linking
+a route in the edit that declares it), which recurred in every part.
 
 ## I4: Confab iteration 4, background work
 
