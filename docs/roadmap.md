@@ -109,6 +109,20 @@ built all three by hand, as messages' outbox was, with findings F59–F65:
 I4 is done by its own rule (the briefs cite the code). Confab moves onto
 jobs and files when they are released.
 
+## D2's measure: how much of each package Confab uses
+
+The progress report of 2026-11-29 (§5.2) found nothing measured how much of a
+package's exported surface Confab uses, so D2's gate ("the whole surface")
+couldn't be checked. [`tools/surface`](../tools/surface) now measures it:
+every exported identifier of every neozp module in Confab's build list, and
+whether Confab's code, only its tests, or nothing refers to it. The first
+run (2026-12-01, Confab at its `go.mod` versions) is
+[surface-coverage-2026-12-01.md](surface-coverage-2026-12-01.md): 41% of
+1,400 identifiers used in code (44% with tests), `ui/icons` counted apart.
+It measures and judges nothing; what "whole" means per package, and which
+unused groups are in D2's scope, is epistemer's. Rerun it after each Confab
+iteration.
+
 ## New packages (D5)
 
 | Order | Package | Starts from | State |

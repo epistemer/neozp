@@ -26,6 +26,9 @@ This repository holds only what belongs to none of them alone:
 - [docs/roadmap.md](docs/roadmap.md): the integration roadmap, the work
   that crosses packages.
 - [docs/adr/](docs/adr/): neozp-wide ADRs.
+- [tools/surface](tools/surface): measures how much of each package's exported
+  surface Confab uses (D2); the latest run is
+  [docs/surface-coverage-2026-12-01.md](docs/surface-coverage-2026-12-01.md).
 - [docs/audits/](docs/audits/) and [docs/reports/](docs/reports/): audits
   and progress reports across the packages.
 
