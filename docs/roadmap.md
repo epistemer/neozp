@@ -96,6 +96,19 @@ backend (files).
 Done when each runs on a neozp package, or that package's brief cites this
 iteration's code as its need (D5).
 
+**Progress (2026-12-01).** [example#17](https://github.com/epistemer/example/pull/17)
+built all three by hand, as messages' outbox was, with findings F59–F65:
+
+| ✓ | Item | Where |
+|---|---|---|
+| ☑ | A call for papers that closes at a date | a scheduler in Confab (`internal/confab/jobs.go`: `job` table, claim with a lease, backoff, sleeps until the next job) running `cfp.close` and a reminder three days before; unit tests, and a browser test. [jobs' brief](https://github.com/epistemer/jobs/blob/main/docs/brief.md) (M0.1, [jobs#1](https://github.com/epistemer/jobs/pull/1)) cites it as its need; its Q1–Q12 are a Decision on the board |
+| ☑ | Reminder emails from templates | `messages.Declare` kinds with `NotBefore`/`NotAfter`/`Cancel`: a talk's reminder a week before its event, the closing notice by the job. Runs on messages, found F60 (`retry.max_age` counts before a first attempt) and F64 (`Send` has no "once"), both Decisions on the board |
+| ☑ | Speaker photos on a second storage backend | a hand-written S3-compatible client behind `files.go` (photos in a bucket, slides on disk), tested against an independent fake server and in a browser. [files' brief](https://github.com/epistemer/files/blob/main/docs/brief.md) and its [note](https://github.com/epistemer/files/blob/main/docs/notes/0001-confab-s3-backend.md) cite it |
+| ☐ | files and jobs exist as packages | not before epistemer answers the briefs' questions and the interfaces are locked (D5) |
+
+I4 is done by its own rule (the briefs cite the code). Confab moves onto
+jobs and files when they are released.
+
 ## New packages (D5)
 
 | Order | Package | Starts from | State |
