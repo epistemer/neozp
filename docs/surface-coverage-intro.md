@@ -1,4 +1,4 @@
-Measured 2026-12-01 against Confab ([epistemer/example](https://github.com/epistemer/example)) at `bb9c7f9`, with the module versions its `go.mod` selects. Written by [`tools/surface`](../tools/surface), which answers the progress report of 2026-11-29 (§5.2): nothing measured how much of each package's exported surface Confab uses, so D2's v1 gate ("Confab uses the package's whole surface with no open bug or contradiction") couldn't be checked. This measures the first half. It judges nothing and changes no gate.
+Measured 2026-12-01 against Confab ([epistemer/example](https://github.com/epistemer/example)) first at `bb9c7f9`, and again at `7d9b38d` after Confab's iteration 5 (see "After iteration 5"), with the module versions its `go.mod` selects. Written by [`tools/surface`](../tools/surface), which answers the progress report of 2026-11-29 (§5.2): nothing measured how much of each package's exported surface Confab uses, so D2's v1 gate ("Confab uses the package's whole surface with no open bug or contradiction") couldn't be checked. This measures the first half. It judges nothing and changes no gate.
 
 ## What is counted
 
@@ -13,8 +13,29 @@ Unused is not untested, and used is not exercised.
 - A method that only satisfies an interface (`Render`, `Error`, `ServeHTTP`) or that templ and builders call implicitly is not a reference, so a `…Spec` type or its `Render` can show as unused while the feature runs.
 - A name used once counts the same as a name used in every handler.
 - `htmz/embed` shows as not imported because ui's `theme` embeds and serves it; it is used through ui.
-- `messages/webpush` is not in Confab's `go.mod` at all, so it doesn't appear below: push notifications (messages' Q7) are exercised by messages' own tests only.
+- `messages/webpush` entered Confab's `go.mod` in iteration 5 (it was absent at the first measure), so it appears below.
 - `genx` and `handlers/cmd` are tools Confab runs (`go tool`), not libraries it imports; only `genxtest` appears.
+
+## After iteration 5
+
+The first measure found 41.4% of 1,400 exported identifiers used in code; after iteration 5 ([example#24](https://github.com/epistemer/example/pull/24), [#25](https://github.com/epistemer/example/pull/25)) it is 43.3% of 1,408. The change is small because most of what is unused is wide (cfgx's DSL, ui's components), and iteration 5 built only what a conference organiser would really use, not what would raise a number.
+
+| Module | First | After |
+|---|---:|---:|
+| auth | 56.1% | 59.6% |
+| cfgx | 30.1% | 34.5% |
+| errors | 30.9% | 34.5% |
+| handlers | 44.6% | 44.6% |
+| i18n | 37.9% | 40.9% |
+| messages | 29.6% | 31.5% |
+| messages/messagesschema | 57.1% | 71.4% |
+| messages/webpush | not imported | 25.0% |
+| models | 62.5% | 65.6% |
+| ui | 41.0% | 41.5% |
+
+What iteration 5 now uses: auth's recovery codes at sign-in and device management (`Devices`, `ForgetDevice`); `ui/remote` for the speaker record type; messages' `smtp` transport (tested against a server on the loopback) and `webpush` (a fake push service that decrypts the payload); cfgx's URL and byte-size kinds and an `AllOrNone` rule; errors' `RateLimited` and `Unavailable` kinds in the API key guard; i18n's `Orphans` and `Prune`.
+
+What Confab leaves unused on purpose, so a later reading of D2 can count it as not-a-gap or decide otherwise (reasons in Confab's `docs/findings.md`, F79 and "Left unused on purpose"): auth's SMS second factor, the other 2,549 `ui/icons`, cfgx's list, file and location keys, errors' `Def` values and `Internal` kind, i18n's `DeleteLocale`, and the kernel's providers that ui's own components use for it. handlers did not move: its unused names are the error vocabulary and `Table.Link`/`Search`, which Confab's routes reach through generated code.
 
 ## Reading it
 
