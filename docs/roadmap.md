@@ -30,11 +30,11 @@ and [the decisions](decisions.md) that answered it.
 |---|---|---|
 | ☑ | Confab's CI: genx check, vet, handlers vet, tests against Postgres | [epistemer/example#8](https://github.com/epistemer/example/pull/8) (2026-11-29): green on tags (the versions in `go.mod`), on every push to `main` and every pull request, with tests against a PostgreSQL service; running its steps the first time found F44 (oapi-codegen's output went stale outside genx), closed in the same PR |
 | ☑ | A nightly build of Confab against every package's `main` | [epistemer/example#8](https://github.com/epistemer/example/pull/8) (2026-11-29): green against every neozp module's default branch (`main`; `master` for htmz); a red night opens an issue labelled `nightly`, which triage records in Confab's `docs/findings.md` |
-| ☐ | One end-to-end browser test: sign in, create and publish an event, review a talk | in CI |
-| ☐ | A detail page with tabs and an embedded table (a speaker and their talks) | its findings recorded |
-| ☐ | ui catalogue stories for Confab's own components | in CI |
+| ☑ | One end-to-end browser test: sign in, create and publish an event, review a talk | [epistemer/example#12](https://github.com/epistemer/example/pull/12) (2026-12-01): `e2e/` drives headless Chrome with chromedp against a throwaway database; `make e2e`, and a CI step (green on tags and on every main) |
+| ☑ | A detail page with tabs and an embedded table (a speaker and their talks) | [example#12](https://github.com/epistemer/example/pull/12) (2026-12-01): findings recorded (F37 again; nothing new in ui's tabs or tables) |
+| ☑ | ui catalogue stories for Confab's own components | [example#13](https://github.com/epistemer/example/pull/13) (2026-12-01): `catalogtest.Check` with `confab.css` in `make test`; F46 (a story renders in a bare context) |
 | ☑ | The command palette with parameter forms ([ADR 0002](adr/0002-route-search-parameters.md)): handlers A9 and ui A10 locked and released (handlers v0.5.0, ui v0.6.0 and `palette/v0.6.0`, 2026-11-28), Confab's `/search` page deleted | [epistemer/example#3](https://github.com/epistemer/example/pull/3) (2026-11-28): F13 closed; F36 (`palette.Page` without the request, a Decision for epistemer) and F37 found |
-| ☐ | Check that two commands of one app (`seed`, `serve`) can share the bbolt file | answered |
+| ☑ | Check that two commands of one app (`seed`, `serve`) can share the bbolt file | answered in [example#12](https://github.com/epistemer/example/pull/12) (2026-12-01): they can't (bbolt, cfgx §7.3); `seed` stops in a second with cfgx's "store is held by a running process"; F45 asks for wording that names the way out |
 | ☑ | Confab deletes its vendored htmx and `htmx-config` meta once ui serves htmz (D8; ui v0.7.0) | [epistemer/example#4](https://github.com/epistemer/example/pull/4) (2026-11-29, on ui v0.8.0): F6 closed |
 
 ## I3: Confab iteration 3, people
@@ -62,8 +62,8 @@ iteration's code as its need (D5).
 
 | Order | Package | Starts from | State |
 |---|---|---|---|
-| 1 | [messages](https://github.com/epistemer/messages) | Confab's outbox; auth's `Sender` | v0.1.0 released 2026-11-29 (root, webpush, messagesschema, authmessages): interface locked the same day, push in v0.1 (Q7); Confab delivers auth's messages through it ([example#5](https://github.com/epistemer/example/pull/5)); findings F38–F43; v0.2.0 the same day (amendment A4, [example#6](https://github.com/epistemer/example/pull/6)) closed F38–F41 and F43, and F42 is open |
-| 2 | [files](https://github.com/epistemer/files) | Confab's `files.go`; ui's uploads, which store nothing | repository created (2026-11-24); its brief is next, now that messages is released |
+| 1 | [messages](https://github.com/epistemer/messages) | Confab's outbox; auth's `Sender` | v0.1.0 released 2026-11-29 (root, webpush, messagesschema, authmessages): interface locked the same day, push in v0.1 (Q7); Confab delivers auth's messages through it ([example#5](https://github.com/epistemer/example/pull/5)); findings F38–F43; v0.2.0 the same day (amendment A4, [example#6](https://github.com/epistemer/example/pull/6)) closed F38–F41 and F43; v0.3.0 on 2026-11-30 (protobuf outbox records); F42 is a Decision on the board (how authmessages publishes its keys) |
+| 2 | [files](https://github.com/epistemer/files) | Confab's `files.go`; ui's uploads, which store nothing | repository created (2026-11-24); M0.1, the brief (`docs/brief.md`, decisions D1–D17, open questions Q1–Q12 with defaults), merged 2026-12-01 ([files#1](https://github.com/epistemer/files/pull/1)); epistemer's answers are a Decision on the board |
 | 3 | [jobs](https://github.com/epistemer/jobs) | I4's job; zp's scheduler as corroboration | repository created (2026-11-24) |
 | — | [htmz](https://github.com/epistemer/htmz) | htmx 2.0.11, forked (D8, 2026-11-28); ui's workarounds as its first additions | Z0–Z2 done: `embed/v0.1.0` released 2026-11-28; ui serves it from v0.7.0; next, upstream 2.x merges |
 
