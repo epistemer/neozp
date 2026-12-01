@@ -60,9 +60,18 @@ Progress (2026-12-01):
   permission on one resource, is a Decision on the board (the portal's scope
   is the app's check until then); F48 is a recipe in the handlers skill
   ([handlers#37](https://github.com/epistemer/handlers/pull/37)).
-- **Still to do:** passkeys, OpenID Connect against a local provider, TOTP,
-  step-up before a dangerous action (`auth.Within`), auth's `Recorder` behind
-  an activity page (F50 waits for it), and partner API keys.
+- **Part B done** ([example#15](https://github.com/epistemer/example/pull/15)):
+  passkeys (Chrome's virtual authenticator), an authenticator app, a
+  provider's identity (linked, signed in with, and refused for a stranger;
+  against a local provider, `internal/devidp`), and a step-up before deleting
+  an event, each with a browser test. Findings F52–F55 in Confab's
+  `docs/findings.md`: F52 (a route can't ask for `auth.Within`) and F54 (the
+  passkey browser glue and a QR code are the app's to write) are Decisions on
+  the board; F53 (a boosted body submits a script-owned form twice) is a note
+  in ui's skill; F50 is closed by design (`Send` only queues; a refused
+  delivery shows in messages' state, which is part C's activity page).
+- **Still to do (part C):** auth's `Recorder` behind an activity page and
+  partner API keys.
 
 ## I4: Confab iteration 4, background work
 
