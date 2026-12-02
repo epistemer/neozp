@@ -59,12 +59,39 @@ it as an amendment in that package's next minor release, batched per package.
   from the first attempt; `NotAfter` stays the deadline for a message useless
   late. epistemer wants the message loop and jobs designed together: see D15.
 
-### D15. jobs is designed next
+### D15. jobs is the engine, and its Q1-Q14 answered
 
-epistemer wants jobs designed as soon as possible, and wants to discuss what
-async behaviour jobs owns versus what stays in each package's own loop,
-because other packages must not become descendants of jobs. The jobs brief's
-Q1-Q14 wait on that discussion.
+epistemer wanted jobs designed as soon as possible and discussed what async
+behaviour jobs owns against each package's own loop, because other packages
+must not become descendants of jobs. Decided on 2026-12-02:
+
+- **jobs is the engine.** messages' ordinary mail runs as jobs
+  (`messages.deliver`, payload the message id; the content stays in messages'
+  own bbolt; a reconcile job heals a crash between the two stores). messages
+  depends on jobs (its own amendment, v0.5, after jobs v0.1.0). Secret kinds
+  never touch disk, so they stay in messages' memory loop and are not jobs.
+  jobs imports no neozp package, and no other package imports it; auth, cfgx
+  and i18n expose plain methods the app registers as tasks.
+- **`pgx` first** (Q1), because the tasks of one run share one Postgres
+  transaction that also carries the run's outcome: the run's database effects
+  and its outcome commit or roll back together, and a run that lost its lease
+  commits nothing. Q6's "no transaction" is reversed. bbolt follows in v0.2.
+  The core `Store` stays database-agnostic; the transaction reaches a task
+  through its context, by an accessor the store's package provides.
+- **A job's run is made of tasks**, plain Go funcs registered by name, run in
+  order; the first error fails the run.
+- **`Every`'s timing is a per-schedule option** (`Anchored`, `AfterStart`,
+  `AfterFinish`) with an app-level default `jobs.schedule.every`, whose own
+  default is `Anchored` (first + k·d) (Q3).
+- **The other answers:** at-least-once with an idempotency key (Q2); no cron in
+  v0.1 (Q4); payload 4 KiB (Q5); an own optional Timeout with a runner-renewed
+  lease (Q7); the app owns "the call for papers is closed" in Postgres (Q8);
+  labels as data (Q9); reconcile by `Every` plus a documented pattern (Q10);
+  the key `<name>/<key>/<run id>` (Q11); an explicit `Run(ctx)` (Q12); refuse a
+  `Schedule` of a running job (Q13); finished jobs (done, failed, cancelled,
+  expired) kept 30 days, `List` pages (Q14).
+- **Next:** the interface is [drafted](https://github.com/epistemer/jobs/blob/main/docs/interface.md)
+  for epistemer's lock (board: "jobs: lock interface.md").
 
 ## 2026-11-30: answers to the progress report of 2026-11-29
 
