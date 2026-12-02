@@ -4,6 +4,68 @@ Decisions that bind more than one package, newest first. Each says who
 decided, when, and what it rests on. A package's own decisions stay in its
 repository.
 
+## 2026-12-02: answers to the 19 Ready Decisions
+
+Decided by epistemer, going through the board's Ready Decisions one by one
+(defaults first). Each is an API design decision; each package's owner builds
+it as an amendment in that package's next minor release, batched per package.
+
+### D13. Taken as the default
+
+- **ui F34.** `Reply` keeps `Toast` (info) and gains `Success`, `Warning` and
+  `Error`, each passing its level to the flash across a redirect and its tone
+  to the in-place toast. Additive.
+- **i18n F35.** `ErrUnknownLocale` becomes a public error (the v0.4.0
+  interface, its own key, mapped to 404). `Locale` keeps `(Locale, bool)`.
+- **models, skip the total.** `listing.Query.NoTotal` (zero value keeps
+  today's behaviour); `List<Type>` then returns total -1; `ui/remote` sets it.
+- **ui F46.** `catalog.Variant` gets an optional `Context` func, so an app
+  provides its translator, locale and gate; the catalogue shows a variant in
+  each locale.
+- **messages F58.** A send option `WithSubject(id)`, an opaque tag stored in
+  the record and copied to the `Event`; authmessages sets it to the user id.
+- **auth F47.** Permissions may be scoped per resource: `ac.CanOn(p,
+  Resource{Kind, ID})`, with an app-supplied `Owner` func given to
+  `access.New`. auth stores no ownership. Additive.
+- **auth F54.** `auth/passkey` embeds the browser script with a documented
+  data-attribute contract; ui ships `components.QR` for an otpauth URI.
+- **auth F56.** A nested module `auth/apikey` (bbolt, protobuf records:
+  Create, Verify, Revoke, List); authguard admits a key by an option;
+  authtest fakes it.
+- **auth, StepUp with no session.** Kept as is: a `StepUp` flow's `Prove` and
+  `Challenge` still take no session (`Enroll` flows require it, A30).
+- **handlers F52.** A directive `//h:within <duration>`: the route table
+  carries it, vet checks it, authguard turns it into `auth.Within` and
+  reports a stale proof; the error page redirects `ErrStale` to the step-up.
+- **handlers F37.** `gen` treats an undefined name in the package it is about
+  to write as "not yet", generates, then fails if the package still doesn't
+  type-check. This changes A6's documented refusal.
+- **genx F33.** A manifest key on a producer, `after: [<package>:<generator>]`;
+  `genx check` runs it the same way. An amendment.
+- **messages F77.** The Web Push subgroup doesn't mark its keys required;
+  `webpush.New` refuses a missing key, so a deployment that sends push fails
+  when it starts.
+- **ui F78.** `remote.Label(func(R) string)` so an app can show "Name <email>".
+- **files, Q1-Q13.** Every default of the brief (revised 2026-12-01) is
+  taken. files drafts `docs/interface.md` for epistemer's lock.
+
+### D14. Taken with a change
+
+- **messages F42.** Wait for genx to support module-shipped producers; no
+  authmessages labels command or `Keys()` for now.
+- **messages F64.** Leave to jobs: no `messages.Once` option. jobs' idempotency
+  key and the app's own dedupe cover it.
+- **messages F60.** The age limit applies only once `Attempts > 0`, counted
+  from the first attempt; `NotAfter` stays the deadline for a message useless
+  late. epistemer wants the message loop and jobs designed together: see D15.
+
+### D15. jobs is designed next
+
+epistemer wants jobs designed as soon as possible, and wants to discuss what
+async behaviour jobs owns versus what stays in each package's own loop,
+because other packages must not become descendants of jobs. The jobs brief's
+Q1-Q14 wait on that discussion.
+
 ## 2026-11-30: answers to the progress report of 2026-11-29
 
 Decided by epistemer, who took the recommendations given after the
