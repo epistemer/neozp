@@ -93,6 +93,25 @@ must not become descendants of jobs. Decided on 2026-12-02:
 - **Next:** the interface is [drafted](https://github.com/epistemer/jobs/blob/main/docs/interface.md)
   for epistemer's lock (board: "jobs: lock interface.md").
 
+### D16. From epistemer's hand test of Confab (2026-12-05)
+
+epistemer tried Confab and reported a staff invitation whose token was always
+invalid, every non-root group called "Reviewers", and a wish for settings on one
+page per config group. The Confab fork found that the invitation flow works and
+the token came from the raw dev mail file. Three decisions followed:
+
+- **F81, messages' `dir` transport** also writes a decoded `<id>.txt` beside
+  each Email's `<id>.eml` (a short header, then the text exactly as sent), so a
+  person can copy a mailed link: in the `.eml` a link is quoted-printable
+  (`?token=3D...`, soft line breaks). Additive, dev transport only; messages
+  amendment A7, v0.5.0.
+- **F82, Confab gets a groups page** (list, create, rename, grant permissions,
+  each behind step-up). App code only.
+- **F83, cfgx gets a key format hint** in the DSL (for example `datetime`, `url`,
+  `secret`) that generated settings and the settings page can read, so apps stop
+  naming keys in code. Additive; the settings pages (one per top-level group
+  with a mutable key, built 2026-12-05) are the first reader.
+
 ## 2026-11-30: answers to the progress report of 2026-11-29
 
 Decided by epistemer, who took the recommendations given after the
