@@ -1,6 +1,6 @@
 # neozp surface coverage
 
-Measured 2026-12-01 against Confab ([epistemer/example](https://github.com/epistemer/example)) first at `bb9c7f9`, and again at `7d9b38d` after Confab's iteration 5 (see "After iteration 5"), with the module versions its `go.mod` selects. Written by [`tools/surface`](../tools/surface), which answers the progress report of 2026-11-29 (§5.2): nothing measured how much of each package's exported surface Confab uses, so D2's v1 gate ("Confab uses the package's whole surface with no open bug or contradiction") couldn't be checked. This measures the first half. It judges nothing and changes no gate.
+Measured 2026-12-01 against Confab ([epistemer/example](https://github.com/epistemer/example)) first at `bb9c7f9`, again at `7d9b38d` after Confab's iteration 5 (see "After iteration 5"), and on 2026-12-05 after Confab adopted the releases of 2026-12-02 to 2026-12-05 (see "After adopting the releases"), each with the module versions its `go.mod` selects. Written by [`tools/surface`](../tools/surface), which answers the progress report of 2026-11-29 (§5.2): nothing measured how much of each package's exported surface Confab uses, so D2's v1 gate ("Confab uses the package's whole surface with no open bug or contradiction") couldn't be checked. This measures the first half. It judges nothing and changes no gate.
 
 ## What is counted
 
@@ -55,32 +55,41 @@ Coverage by module is in the summary. The groups below are what the tool's "Whol
 
 D2's wording ("whole surface") and this measure differ: nothing here says what counts as "whole". These numbers are the input for deciding that, per package, and the unused groups above are the candidates for a Confab iteration or for a statement that a feature is out of D2's scope.
 
+## After adopting the releases (2026-12-05)
+
+Confab ([example#28](https://github.com/epistemer/example/pull/28), [#29](https://github.com/epistemer/example/pull/29), [#30](https://github.com/epistemer/example/pull/30)) moved onto cfgx v0.5.0, i18n v0.5.0, genx v0.3.0, models v0.6.0, messages v0.5.0, auth v0.5.0 (with `apikey` v0.1.0), handlers v0.6.0 and ui v0.10.1, and deleted what they replace. The share used in code is 43.4% of 1,478 exported identifiers (43.3% of 1,408 before). The total hardly moves, as after iteration 5: the work was deleting hand-written code for released packages, which counts as use once and removes lines Confab owned.
+
+What changed in the numbers: auth 59.6% to 62.6% (scoped permissions: `ScopedPermission`, `CanOn`, `WithOwner`; the passkey `Script`), the new `auth/apikey` at 40.0% (`Create`, `Verify`, `Revoke`, `List`, `Used`, `RevokeOwner`), `authguard` at 16.7% of 12 (its `WithAPIKeys` and `New`; the rest is tuning options such as `KeyLimit` and `KeyClient`), cfgx 34.5% to 35.3% (`KeyInfo.Format`), i18n 40.9% to 42.4% (`ErrUnknownLocale`), messages 31.5% (`WithSubject`, `Event.Subject`) and ui 41.5% to 41.7% (`Reply.Success`, `components.QR`, `remote.Label`, `Variant.Context`). genx's `after:` is manifest YAML, not an identifier, so it shows in no number.
+
+What stays unused on purpose, in addition to the list above: `authguard`'s key-limit tuning (the defaults fit), `apikey`'s `RevokeOwned` and `CanOn` (nothing in Confab scopes a key to one thing), and `handlerstest`, which Confab's own route tests don't use (a follow-up the user set aside on 2026-12-05).
+
 ## Summary
 
 | Module | Packages | Exported | Used in code | Used only in tests | Unused | In code | Code or tests |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `github.com/epistemer/auth` v0.4.1 | 2 | 171 | 102 | 3 | 66 | 59.6% | 61.4% |
+| `github.com/epistemer/auth` v0.5.0 | 2 | 179 | 112 | 3 | 64 | 62.6% | 64.2% |
+| `github.com/epistemer/auth/apikey` v0.1.0 | 2 | 25 | 10 | 1 | 14 | 40.0% | 44.0% |
 | `github.com/epistemer/auth/authschema` v0.3.0 | 1 | 3 | 3 | 0 | 0 | 100.0% | 100.0% |
 | `github.com/epistemer/auth/oidc` v0.3.0 | 1 | 3 | 3 | 0 | 0 | 100.0% | 100.0% |
-| `github.com/epistemer/auth/passkey` v0.3.0 | 1 | 3 | 3 | 0 | 0 | 100.0% | 100.0% |
-| `github.com/epistemer/cfgx` v0.4.1 | 4 | 229 | 79 | 2 | 148 | 34.5% | 35.4% |
-| `github.com/epistemer/errors` v0.2.0 | 1 | 55 | 19 | 1 | 35 | 34.5% | 36.4% |
-| `github.com/epistemer/genx` v0.2.0 | 1 | 4 | 0 | 1 | 3 | 0.0% | 25.0% |
-| `github.com/epistemer/handlers` v0.5.2 | 3 | 92 | 41 | 2 | 49 | 44.6% | 46.7% |
-| `github.com/epistemer/handlers/authguard` v0.5.3 | 1 | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
-| `github.com/epistemer/handlers/openapi` v0.5.3 | 1 | 6 | 4 | 0 | 2 | 66.7% | 66.7% |
+| `github.com/epistemer/auth/passkey` v0.4.0 | 1 | 5 | 5 | 0 | 0 | 100.0% | 100.0% |
+| `github.com/epistemer/cfgx` v0.5.0 | 4 | 235 | 83 | 3 | 149 | 35.3% | 36.6% |
+| `github.com/epistemer/errors` v0.2.0 | 1 | 55 | 16 | 0 | 39 | 29.1% | 29.1% |
+| `github.com/epistemer/genx` v0.3.0 | 1 | 4 | 0 | 1 | 3 | 0.0% | 25.0% |
+| `github.com/epistemer/handlers` v0.6.0 | 3 | 93 | 41 | 2 | 50 | 44.1% | 46.2% |
+| `github.com/epistemer/handlers/authguard` v0.6.0 | 1 | 12 | 2 | 0 | 10 | 16.7% | 16.7% |
+| `github.com/epistemer/handlers/openapi` v0.6.0 | 1 | 6 | 4 | 0 | 2 | 66.7% | 66.7% |
 | `github.com/epistemer/htmz/embed` v0.1.0 | 1 | 4 | 0 | 0 | 4 | 0.0% | 0.0% |
-| `github.com/epistemer/i18n` v0.4.0 | 2 | 66 | 27 | 3 | 36 | 40.9% | 45.5% |
+| `github.com/epistemer/i18n` v0.5.0 | 2 | 66 | 28 | 3 | 35 | 42.4% | 47.0% |
 | `github.com/epistemer/i18n/i18nschema` v0.1.0 | 1 | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
-| `github.com/epistemer/messages` v0.3.0 | 5 | 108 | 34 | 10 | 64 | 31.5% | 40.7% |
-| `github.com/epistemer/messages/authmessages` v0.1.0 | 1 | 7 | 6 | 0 | 1 | 85.7% | 85.7% |
-| `github.com/epistemer/messages/messagesschema` v0.2.0 | 1 | 7 | 5 | 0 | 2 | 71.4% | 71.4% |
-| `github.com/epistemer/messages/webpush` v0.1.0 | 1 | 8 | 2 | 0 | 6 | 25.0% | 25.0% |
-| `github.com/epistemer/models` v0.5.1 | 3 | 32 | 21 | 0 | 11 | 65.6% | 65.6% |
-| `github.com/epistemer/ui` v0.9.0 | 16 | 597 | 248 | 13 | 336 | 41.5% | 43.7% |
-| `github.com/epistemer/ui/palette` v0.9.0 | 1 | 10 | 9 | 0 | 1 | 90.0% | 90.0% |
+| `github.com/epistemer/messages` v0.5.0 | 5 | 111 | 35 | 10 | 66 | 31.5% | 40.5% |
+| `github.com/epistemer/messages/authmessages` v0.2.0 | 1 | 7 | 6 | 0 | 1 | 85.7% | 85.7% |
+| `github.com/epistemer/messages/messagesschema` v0.3.0 | 1 | 7 | 5 | 0 | 2 | 71.4% | 71.4% |
+| `github.com/epistemer/messages/webpush` v0.2.0 | 1 | 8 | 2 | 0 | 6 | 25.0% | 25.0% |
+| `github.com/epistemer/models` v0.6.0 | 3 | 32 | 21 | 0 | 11 | 65.6% | 65.6% |
+| `github.com/epistemer/ui` v0.10.1 | 16 | 611 | 255 | 13 | 343 | 41.7% | 43.9% |
+| `github.com/epistemer/ui/palette` v0.10.1 | 1 | 10 | 9 | 0 | 1 | 90.0% | 90.0% |
 | `github.com/epistemer/ui/theme/themeschema` v0.2.0 | 1 | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
-| **all** | 49 | 1408 | 609 | 35 | 764 | 43.3% | 45.7% |
+| **all** | 51 | 1478 | 642 | 36 | 800 | 43.4% | 45.9% |
 
 Catalogues, counted apart (a data set, not an API):
 
@@ -94,27 +103,29 @@ Catalogues, counted apart (a data set, not an API):
 
 | Package | Imported by the app | Exported | In code | Tests only | Unused | In code | Code or tests |
 |---|:-:|---:|---:|---:|---:|---:|---:|
-| `github.com/epistemer/auth` | yes | 146 | 85 | 2 | 59 | 58.2% | 59.6% |
-| `github.com/epistemer/auth/access` | yes | 25 | 17 | 1 | 7 | 68.0% | 72.0% |
+| `github.com/epistemer/auth` | yes | 147 | 86 | 2 | 59 | 58.5% | 59.9% |
+| `github.com/epistemer/auth/access` | yes | 32 | 26 | 1 | 5 | 81.2% | 84.4% |
+| `github.com/epistemer/auth/apikey` | yes | 21 | 10 | 0 | 11 | 47.6% | 47.6% |
+| `github.com/epistemer/auth/apikey/apikeytest` | yes | 4 | 0 | 1 | 3 | 0.0% | 25.0% |
 | `github.com/epistemer/auth/authschema` | yes | 3 | 3 | 0 | 0 | 100.0% | 100.0% |
 | `github.com/epistemer/auth/oidc` | yes | 3 | 3 | 0 | 0 | 100.0% | 100.0% |
-| `github.com/epistemer/auth/passkey` | yes | 3 | 3 | 0 | 0 | 100.0% | 100.0% |
+| `github.com/epistemer/auth/passkey` | yes | 5 | 5 | 0 | 0 | 100.0% | 100.0% |
 | `github.com/epistemer/cfgx` | yes | 24 | 8 | 2 | 14 | 33.3% | 41.7% |
-| `github.com/epistemer/cfgx/dsl` | yes | 92 | 23 | 0 | 69 | 25.0% | 25.0% |
+| `github.com/epistemer/cfgx/dsl` | yes | 96 | 23 | 0 | 73 | 24.0% | 24.0% |
 | `github.com/epistemer/cfgx/engine` | yes | 99 | 44 | 0 | 55 | 44.4% | 44.4% |
-| `github.com/epistemer/cfgx/store` | yes | 14 | 4 | 0 | 10 | 28.6% | 28.6% |
-| `github.com/epistemer/errors` | yes | 55 | 19 | 1 | 35 | 34.5% | 36.4% |
+| `github.com/epistemer/cfgx/store` | yes | 16 | 8 | 1 | 7 | 50.0% | 56.2% |
+| `github.com/epistemer/errors` | yes | 55 | 16 | 0 | 39 | 29.1% | 29.1% |
 | `github.com/epistemer/genx/genxtest` | yes | 4 | 0 | 1 | 3 | 0.0% | 25.0% |
 | `github.com/epistemer/handlers` | yes | 67 | 31 | 0 | 36 | 46.3% | 46.3% |
-| `github.com/epistemer/handlers/authguard` | yes | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
-| `github.com/epistemer/handlers/handlerstest` | yes | 7 | 0 | 2 | 5 | 0.0% | 28.6% |
+| `github.com/epistemer/handlers/authguard` | yes | 12 | 2 | 0 | 10 | 16.7% | 16.7% |
+| `github.com/epistemer/handlers/handlerstest` | yes | 8 | 0 | 2 | 6 | 0.0% | 25.0% |
 | `github.com/epistemer/handlers/middleware` | yes | 18 | 10 | 0 | 8 | 55.6% | 55.6% |
 | `github.com/epistemer/handlers/openapi` | yes | 6 | 4 | 0 | 2 | 66.7% | 66.7% |
 | `github.com/epistemer/htmz/embed` | no | 4 | 0 | 0 | 4 | 0.0% | 0.0% |
-| `github.com/epistemer/i18n` | yes | 64 | 27 | 1 | 36 | 42.2% | 43.8% |
+| `github.com/epistemer/i18n` | yes | 64 | 28 | 1 | 35 | 43.8% | 45.3% |
 | `github.com/epistemer/i18n/i18nschema` | yes | 1 | 1 | 0 | 0 | 100.0% | 100.0% |
 | `github.com/epistemer/i18n/i18ntest` | yes | 2 | 0 | 2 | 0 | 0.0% | 100.0% |
-| `github.com/epistemer/messages` | yes | 79 | 31 | 1 | 47 | 39.2% | 40.5% |
+| `github.com/epistemer/messages` | yes | 82 | 32 | 1 | 49 | 39.0% | 40.2% |
 | `github.com/epistemer/messages/authmessages` | yes | 7 | 6 | 0 | 1 | 85.7% | 85.7% |
 | `github.com/epistemer/messages/dir` | no | 6 | 0 | 0 | 6 | 0.0% | 0.0% |
 | `github.com/epistemer/messages/messagesschema` | yes | 7 | 5 | 0 | 2 | 71.4% | 71.4% |
@@ -127,9 +138,9 @@ Catalogues, counted apart (a data set, not an API):
 | `github.com/epistemer/models/option` | yes | 2 | 2 | 0 | 0 | 100.0% | 100.0% |
 | `github.com/epistemer/ui` | yes | 34 | 6 | 2 | 26 | 17.6% | 23.5% |
 | `github.com/epistemer/ui/actions` | yes | 22 | 12 | 1 | 9 | 54.5% | 59.1% |
-| `github.com/epistemer/ui/catalog` | yes | 6 | 2 | 0 | 4 | 33.3% | 33.3% |
+| `github.com/epistemer/ui/catalog` | yes | 9 | 2 | 0 | 7 | 22.2% | 22.2% |
 | `github.com/epistemer/ui/catalog/catalogtest` | yes | 5 | 0 | 3 | 2 | 0.0% | 60.0% |
-| `github.com/epistemer/ui/components` | yes | 110 | 30 | 0 | 80 | 27.3% | 27.3% |
+| `github.com/epistemer/ui/components` | yes | 120 | 36 | 0 | 84 | 30.0% | 30.0% |
 | `github.com/epistemer/ui/elements` | yes | 87 | 35 | 0 | 52 | 40.2% | 40.2% |
 | `github.com/epistemer/ui/forms` | yes | 132 | 64 | 0 | 68 | 48.5% | 48.5% |
 | `github.com/epistemer/ui/forms/files` | yes | 2 | 2 | 0 | 0 | 100.0% | 100.0% |
@@ -139,7 +150,7 @@ Catalogues, counted apart (a data set, not an API):
 | `github.com/epistemer/ui/inputs` | yes | 6 | 3 | 0 | 3 | 50.0% | 50.0% |
 | `github.com/epistemer/ui/layout` | yes | 50 | 27 | 0 | 23 | 54.0% | 54.0% |
 | `github.com/epistemer/ui/palette` | yes | 10 | 9 | 0 | 1 | 90.0% | 90.0% |
-| `github.com/epistemer/ui/remote` | yes | 8 | 4 | 0 | 4 | 50.0% | 50.0% |
+| `github.com/epistemer/ui/remote` | yes | 9 | 5 | 0 | 4 | 55.6% | 55.6% |
 | `github.com/epistemer/ui/tables` | yes | 54 | 29 | 0 | 25 | 53.7% | 53.7% |
 | `github.com/epistemer/ui/tables/tablestest` | yes | 4 | 0 | 4 | 0 | 0.0% | 100.0% |
 | `github.com/epistemer/ui/theme` | yes | 20 | 7 | 0 | 13 | 35.0% | 35.0% |
@@ -149,11 +160,11 @@ Catalogues, counted apart (a data set, not an API):
 
 Mechanical, not a judgement: packages the app never imports, and files in which every exported identifier is unused (three or more of them). Each is a candidate for "a whole feature" in D2's sense.
 
-### github.com/epistemer/auth v0.4.1
+### github.com/epistemer/auth v0.5.0
 
 - `method.go` in `(root)`: 7 exported, none used
 
-### github.com/epistemer/cfgx v0.4.1
+### github.com/epistemer/cfgx v0.5.0
 
 - `dsl/complete.go` in `dsl`: 4 exported, none used
 - `dsl/list.go` in `dsl`: 10 exported, none used
@@ -165,12 +176,12 @@ Mechanical, not a judgement: packages the app never imports, and files in which 
 
 - package `(root)`: not imported (4 exported)
 
-### github.com/epistemer/messages v0.3.0
+### github.com/epistemer/messages v0.5.0
 
 - `outbox.go` in `(root)`: 3 exported, none used
 - package `dir`: not imported (6 exported)
 
-### github.com/epistemer/ui v0.9.0
+### github.com/epistemer/ui v0.10.1
 
 - `id.go` in `(root)`: 6 exported, none used
 - `components/dialog.go` in `components`: 8 exported, none used
@@ -187,7 +198,7 @@ Mechanical, not a judgement: packages the app never imports, and files in which 
 
 Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't import are summarised above, not listed.
 
-### `github.com/epistemer/auth` (59 of 146 unused)
+### `github.com/epistemer/auth` (59 of 147 unused)
 
 - `auth.go`: ChannelSMS, Claimer, Client, Directory, MessageKind, MsgFactorAdded, MsgFactorRemoved, MsgInvitation, MsgNewDevice, MsgPasswordChanged, MsgRecoveryCode, MsgRecoveryLink, Option, WithClaims, WithClient, WithClientAddr, WithClock
 - `codes.go`: Challenge
@@ -202,9 +213,17 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 - `session.go`: Factor, Result, SessionID
 - `totp.go`: Auth.Rekey
 
-### `github.com/epistemer/auth/access` (7 of 25 unused)
+### `github.com/epistemer/auth/access` (5 of 32 unused)
 
-- `access/access.go`: Access.Can, Access.DeleteGroup, Access.Members, Access.RenameGroup, Access.Stale, Access.Withdraw, Perm.T
+- `access/access.go`: Option, Owner, Access.Can, Access.Leave, Access.Stale
+
+### `github.com/epistemer/auth/apikey` (11 of 21 unused)
+
+- `apikey.go`: ErrInvalid, ErrName, ErrScope, Option, WithClock, Key.Allows, Key.Can, Key.CanOn, Store.List, Store.RevokeOwned, Store.Used
+
+### `github.com/epistemer/auth/apikey/apikeytest` (3 of 4 unused)
+
+- `apikeytest/apikeytest.go`: Clock, Clock.Advance, Clock.Now
 
 ### `github.com/epistemer/cfgx` (14 of 24 unused)
 
@@ -212,7 +231,7 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 - `options.go`: Reason, WithFile
 - `secret.go`: NewSecret, Secret.Bytes, Secret.Equal, Secret.Format, Secret.GoString, Secret.LogValue, Secret.MarshalJSON, Secret.MarshalText, Secret.MarshalYAML, Secret.String
 
-### `github.com/epistemer/cfgx/dsl` (69 of 92 unused)
+### `github.com/epistemer/cfgx/dsl` (73 of 96 unused)
 
 - `dsl/check.go`: StringKey.Len, StringKey.Pattern
 - `dsl/complete.go`: CompleteFunc, Completion, Dirs, Files
@@ -220,7 +239,7 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 - `dsl/enum.go`: EnumKey, EnumKey.Example
 - `dsl/list.go`: Durations, DurationsKey, Ints, IntsKey, StringMap, StringMapKey, Strings, StringsKey, StringMapKey.Default, StringMapKey.Example
 - `dsl/naming.go`: FromEnv, FromFile, FromFlag, Source
-- `dsl/text.go`: TextKey, TextKey.Default, TextKey.Example
+- `dsl/text.go`: FormatDate, FormatDateTime, TextFormat, TextKey, TextKey.Default, TextKey.Example, TextKey.Format
 
 ### `github.com/epistemer/cfgx/engine` (55 of 99 unused)
 
@@ -236,15 +255,15 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 - `engine/show.go`: ShowBytes, ShowDurations, ShowLocation
 - `engine/write.go`: Edits.SetText, Writer.Snapshot
 
-### `github.com/epistemer/cfgx/store` (10 of 14 unused)
+### `github.com/epistemer/cfgx/store` (7 of 16 unused)
 
-- `store/admin.go`: KeyInfo, Record, Setting, Store.Bucket, Store.Get, Store.History, Store.Keys, Store.List, Store.Reset, Store.Update
+- `store/admin.go`: FormatDate, Record, Store.Bucket, Store.Get, Store.History, Store.Keys, Store.Reset
 
-### `github.com/epistemer/errors` (35 of 55 unused)
+### `github.com/epistemer/errors` (39 of 55 unused)
 
 - `declare.go`: Def, Def1, Def2, Def3, Key3, Def.Error, Def.K, Def.Kind, Def.T, Def1.Error, Def1.K, Def1.Kind, Def1.T, Def1.Wrap, Def2.Error, Def2.K, Def2.Kind, Def2.T, Def2.Wrap, Def3.Error, Def3.K, Def3.Kind, Def3.T, Def3.With, Def3.Wrap
-- `kind.go`: Internal, Kind, Option, Kind.Status, Kind.String
-- `show.go`: All, Unknown
+- `kind.go`: Internal, Kind, Option, RateLimited, Unauthenticated, Unavailable, Kind.Status, Kind.String
+- `show.go`: All, KindOf, Unknown
 - `std.go`: AsType, ErrUnsupported, Unwrap
 
 ### `github.com/epistemer/genx/genxtest` (3 of 4 unused)
@@ -259,9 +278,14 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 - `route.go`: Auth, From, KindBool, KindUint, ParamKind, Surface, WithRoute, Auth.String, ParamKind.String, Surface.String
 - `table.go`: Hit, Query, Table.ByKey, Table.Link, Table.Routes, Table.Search
 
-### `github.com/epistemer/handlers/handlerstest` (5 of 7 unused)
+### `github.com/epistemer/handlers/authguard` (10 of 12 unused)
 
-- `handlerstest/handlerstest.go`: ErrForbidden, ErrNoSession, Guard.Admit, Guard.Check, Guard.Prepare
+- `apikeys.go`: ErrBothCredentials, ErrKeyUnavailable, ErrNeedsPerson, ErrTooManyKeys, KeyClient, KeyClock, KeyLimit, KeyOption
+- `authguard.go`: KeyFrom, Option
+
+### `github.com/epistemer/handlers/handlerstest` (6 of 8 unused)
+
+- `handlerstest/handlerstest.go`: ErrForbidden, ErrNoSession, ErrStale, Guard.Admit, Guard.Check, Guard.Prepare
 
 ### `github.com/epistemer/handlers/middleware` (8 of 18 unused)
 
@@ -272,9 +296,9 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 
 - `openapi.go`: Router.HandleFunc, Router.ServeHTTP
 
-### `github.com/epistemer/i18n` (36 of 64 unused)
+### `github.com/epistemer/i18n` (35 of 64 unused)
 
-- `errors.go`: ErrFormat, ErrInvalidCode, ErrSourceLocale, ErrUnknownKey, ErrUnknownLocale
+- `errors.go`: ErrFormat, ErrInvalidCode, ErrSourceLocale, ErrUnknownKey
 - `http.go`: IgnoreAcceptLanguage, MiddlewareOption, Translator.ClearCookie, Translator.Cookie
 - `key.go`: Dynamic, DynamicWrap
 - `locales.go`: Translator.DeleteLocale, Translator.Match, Translator.ParseAcceptLanguage, Translator.UpdateLocale
@@ -282,10 +306,10 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 - `ter.go`: Ker, NoneString, StaticBool, StaticFloat64, StaticInt, StaticInt32, StaticInt64, StaticOptional, StaticOptionalFloat64, StaticOptionalInt, StaticOptionalInt32, StaticOptionalInt64, StaticStringer, Tfunc, Tfunc.T
 - `translator.go`: Option, WithBucket, WithCookie, Translator.Source
 
-### `github.com/epistemer/messages` (47 of 79 unused)
+### `github.com/epistemer/messages` (49 of 82 unused)
 
 - `loop.go`: ReasonCorrupt, ReasonPermanent, ReasonRetryLimit, RecorderFunc, RecorderFunc.Record
-- `messages.go`: Cancelled, Channel, EmailTransportSMTP, Envelope, ErrAlreadyRunning, ErrChannelNotAllowed, ErrControlChar, ErrDuplicateKind, ErrInvalidAddress, ErrInvalidWindow, ErrMissingDeadline, ErrNoTransport, ErrRender, ErrTooLarge, Expired, Failed, IsPermanent, IsUndeliverable, Kind, Lost, Permanent, Queued, Record, RendererFunc, RetryAfter, RetryDelay, SMS, Sender, Sent, State, Transport, TransportFunc, Undeliverable, Kind.Key, RendererFunc.Render, TransportFunc.Deliver
+- `messages.go`: Cancelled, Channel, EmailTransportSMTP, Envelope, ErrAlreadyRunning, ErrChannelNotAllowed, ErrControlChar, ErrDuplicateKind, ErrInvalidAddress, ErrInvalidSubject, ErrInvalidWindow, ErrMissingDeadline, ErrNoTransport, ErrRender, ErrTooLarge, Expired, Failed, IsPermanent, IsUndeliverable, Kind, Lost, MaxSubject, Permanent, Queued, Record, RendererFunc, RetryAfter, RetryDelay, SMS, Sender, Sent, State, Transport, TransportFunc, Undeliverable, Kind.Key, RendererFunc.Render, TransportFunc.Deliver
 - `outbox.go`: Messages.Cancel, Messages.Compact, Messages.Record
 - `send.go`: WithBucket, Messages.Each, Messages.Send
 
@@ -328,18 +352,18 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 
 - `actions/actions.go`: Action, Allowed, Bound, Kind, Navigate, Open, Request, Action.Attrs, Item.Is
 
-### `github.com/epistemer/ui/catalog` (4 of 6 unused)
+### `github.com/epistemer/ui/catalog` (7 of 9 unused)
 
-- `catalog/catalog.go`: Catalog, New, Catalog.ServeHTTP, Catalog.Stories
+- `catalog/catalog.go`: Catalog, LocaleCode, New, Catalog.ServeHTTP, Catalog.Stories, Variant.Rendered, Variant.Shown
 
 ### `github.com/epistemer/ui/catalog/catalogtest` (2 of 5 unused)
 
 - `catalog/catalogtest/catalogtest.go`: External, Option
 
-### `github.com/epistemer/ui/components` (80 of 110 unused)
+### `github.com/epistemer/ui/components` (84 of 120 unused)
 
 - `components/actions.go`: ActionButtons, ActionButtonsSpec, ActionMenu, ActionMenuSpec, ActionButtonsSpec.Attrs, ActionButtonsSpec.Render, ActionMenuSpec.Attrs, ActionMenuSpec.ID, ActionMenuSpec.LabelledBy, ActionMenuSpec.Render
-- `components/confirm.go`: Confirm, ConfirmDialog
+- `components/confirm.go`: ConfirmDialog
 - `components/detail.go`: DetailListSpec, DetailRowSpec, DetailListSpec.Attrs, DetailRowSpec.Attrs
 - `components/dialog.go`: Dialog, DialogActions, DialogBody, DialogClose, DialogSpec, DialogTrigger, DialogSpec.Attrs, DialogSpec.Render
 - `components/flash.go`: Flasher
@@ -347,7 +371,8 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 - `components/more.go`: EmptyState, EmptyStateSpec, Next, Page, RowForm, RowFormSpec, EmptyStateSpec.Action, EmptyStateSpec.Attrs, EmptyStateSpec.Hint, EmptyStateSpec.Icon, EmptyStateSpec.Render, RowFormSpec.Buttons, RowFormSpec.Render
 - `components/pagination.go`: Pagination, PaginationSpec, PaginationSpec.Attrs, PaginationSpec.Form, PaginationSpec.Render
 - `components/palette.go`: Palette, PaletteChip, PaletteItem, PaletteItems, PaletteLinks, PaletteSpec, PaletteSpec.Attrs
-- `components/reply.go`: ErrNotLocal, ReplySpec
+- `components/qr.go`: ErrQRTooLong, QRSpec, QRSpec.Attrs
+- `components/reply.go`: ErrNotLocal, ReplySpec, ReplySpec.Error, ReplySpec.Warning
 - `components/suggestions.go`: SuggestionLimit, SuggestionPage
 - `components/table.go`: TableView.Attrs
 - `components/tabs.go`: TabSpec, TabsSpec, TabSpec.Attrs, TabSpec.Disabled, TabsSpec.Attrs
@@ -399,7 +424,7 @@ Grouped by file; a method is listed as `Type.Method`. Packages the app doesn't i
 
 - `palette.go`: Option
 
-### `github.com/epistemer/ui/remote` (4 of 8 unused)
+### `github.com/epistemer/ui/remote` (4 of 9 unused)
 
 - `remote/remote.go`: ErrScope, Source.LabelOf, Source.Scope, Source.Sort
 

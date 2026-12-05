@@ -116,9 +116,11 @@ package's exported surface Confab uses, so D2's gate ("the whole surface")
 couldn't be checked. [`tools/surface`](../tools/surface) now measures it:
 every exported identifier of every neozp module in Confab's build list, and
 whether Confab's code, only its tests, or nothing refers to it. The first
-run (2026-12-01, Confab at its `go.mod` versions) is
-[surface-coverage-2026-12-01.md](surface-coverage-2026-12-01.md): 41% of
-1,400 identifiers used in code (44% with tests), `ui/icons` counted apart.
+run (2026-12-01, Confab at its `go.mod` versions) found 41% of 1,400
+identifiers used in code (44% with tests), `ui/icons` counted apart; the
+latest (2026-12-05, after Confab adopted the releases of that week) is
+[surface-coverage-2026-12-05.md](surface-coverage-2026-12-05.md): 43.4% of
+1,478 in code, 45.9% with tests.
 It measures and judges nothing; what "whole" means per package, and which
 unused groups are in D2's scope, is epistemer's. Rerun it after each Confab
 iteration.

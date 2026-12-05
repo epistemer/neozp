@@ -1,4 +1,4 @@
-Measured 2026-12-01 against Confab ([epistemer/example](https://github.com/epistemer/example)) first at `bb9c7f9`, and again at `7d9b38d` after Confab's iteration 5 (see "After iteration 5"), with the module versions its `go.mod` selects. Written by [`tools/surface`](../tools/surface), which answers the progress report of 2026-11-29 (§5.2): nothing measured how much of each package's exported surface Confab uses, so D2's v1 gate ("Confab uses the package's whole surface with no open bug or contradiction") couldn't be checked. This measures the first half. It judges nothing and changes no gate.
+Measured 2026-12-01 against Confab ([epistemer/example](https://github.com/epistemer/example)) first at `bb9c7f9`, again at `7d9b38d` after Confab's iteration 5 (see "After iteration 5"), and on 2026-12-05 after Confab adopted the releases of 2026-12-02 to 2026-12-05 (see "After adopting the releases"), each with the module versions its `go.mod` selects. Written by [`tools/surface`](../tools/surface), which answers the progress report of 2026-11-29 (§5.2): nothing measured how much of each package's exported surface Confab uses, so D2's v1 gate ("Confab uses the package's whole surface with no open bug or contradiction") couldn't be checked. This measures the first half. It judges nothing and changes no gate.
 
 ## What is counted
 
@@ -53,3 +53,10 @@ Coverage by module is in the summary. The groups below are what the tool's "Whol
 
 D2's wording ("whole surface") and this measure differ: nothing here says what counts as "whole". These numbers are the input for deciding that, per package, and the unused groups above are the candidates for a Confab iteration or for a statement that a feature is out of D2's scope.
 
+## After adopting the releases (2026-12-05)
+
+Confab ([example#28](https://github.com/epistemer/example/pull/28), [#29](https://github.com/epistemer/example/pull/29), [#30](https://github.com/epistemer/example/pull/30)) moved onto cfgx v0.5.0, i18n v0.5.0, genx v0.3.0, models v0.6.0, messages v0.5.0, auth v0.5.0 (with `apikey` v0.1.0), handlers v0.6.0 and ui v0.10.1, and deleted what they replace. The share used in code is 43.4% of 1,478 exported identifiers (43.3% of 1,408 before). The total hardly moves, as after iteration 5: the work was deleting hand-written code for released packages, which counts as use once and removes lines Confab owned.
+
+What changed in the numbers: auth 59.6% to 62.6% (scoped permissions: `ScopedPermission`, `CanOn`, `WithOwner`; the passkey `Script`), the new `auth/apikey` at 40.0% (`Create`, `Verify`, `Revoke`, `List`, `Used`, `RevokeOwner`), `authguard` at 16.7% of 12 (its `WithAPIKeys` and `New`; the rest is tuning options such as `KeyLimit` and `KeyClient`), cfgx 34.5% to 35.3% (`KeyInfo.Format`), i18n 40.9% to 42.4% (`ErrUnknownLocale`), messages 31.5% (`WithSubject`, `Event.Subject`) and ui 41.5% to 41.7% (`Reply.Success`, `components.QR`, `remote.Label`, `Variant.Context`). genx's `after:` is manifest YAML, not an identifier, so it shows in no number.
+
+What stays unused on purpose, in addition to the list above: `authguard`'s key-limit tuning (the defaults fit), `apikey`'s `RevokeOwned` and `CanOn` (nothing in Confab scopes a key to one thing), and `handlerstest`, which Confab's own route tests don't use (a follow-up the user set aside on 2026-12-05).
