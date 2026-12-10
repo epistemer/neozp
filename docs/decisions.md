@@ -4,6 +4,27 @@ Decisions that bind more than one package, newest first. Each says who
 decided, when, and what it rests on. A package's own decisions stay in its
 repository.
 
+## 2026-12-11: migrations and seeds belong to models
+
+### D17. models runs migrations and seeds (supersedes D12 R3's migrations)
+
+Decided by epistemer on 2026-12-11, when asked whether migrations and seeds
+belong to models:
+
+- models owns the migration runner and a test kit, in a nested module,
+  `github.com/epistemer/models/migrate`. golang-migrate stays the engine,
+  and the files stay the app's, in golang-migrate's format. The same
+  directory is sqlc's schema.
+- models also runs seeds: SQL data an environment adds once, each recorded
+  by name. Seeding auth, access or messages stays the app's, since models
+  imports none of them.
+
+The design is models' [ADR 0009](https://github.com/epistemer/models/blob/main/docs/adr/0009-migrations-and-seeds.md).
+Its API is models' amendment A7, which waits for epistemer's lock. What
+this changes for other packages: Confab's `db/schema.sql` becomes a
+migrations directory, and its `migrate` and the SQL part of its `seed` use
+the runner. handlers' backlog no longer carries migrations.
+
 ## 2026-12-02: answers to the 19 Ready Decisions
 
 Decided by epistemer, going through the board's Ready Decisions one by one
@@ -165,7 +186,8 @@ its route POST. This closes Confab's F18.
   receives.
 - **R3.** `handlers/middleware` takes request ids, access logs, security
   headers, compression, health checks and rate limiting into its backlog
-  (D4). Migrations stay with the app, with golang-migrate as zp does.
+  (D4). ~~Migrations stay with the app, with golang-migrate as zp does.~~
+  Superseded on 2026-12-11 by D17: models runs them.
   Per-user table state goes to ui's backlog until an app asks.
 - **ui W19.** No chips with errors: a rejected table state's errors stay
   in the reopened filter dialog.
