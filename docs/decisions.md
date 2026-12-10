@@ -4,6 +4,43 @@ Decisions that bind more than one package, newest first. Each says who
 decided, when, and what it rests on. A package's own decisions stay in its
 repository.
 
+## 2026-12-11: the first real app's picks
+
+Decided by epistemer on 2026-12-11, taking Claude's pick on each of eight
+questions that a payments app built on neozp raised. Each package's
+maintainer builds its part; none of these is built yet.
+
+### D18. Locks and additions the first real app needs
+
+- **jobs.** `interface.md` is locked as drafted, with §11's eight points as
+  Claude decided them. Work that runs in the app's Postgres transaction is
+  what the app needs, so D15's pgx-first engine stands.
+- **files.** `interface.md` is locked once it covers private files: an
+  address that is unguessable and expires, access decided per role by the
+  app, and a record of each staff opening. Today `Serve` checks no one and
+  signed downloads are only reserved. The amendment comes first, then the
+  lock.
+- **models A7 (D17).** Locked, with one change: a seed may be a Go step
+  that calls the app's own functions, not only SQL, so seed data passes
+  the app's rules. models still imports none of auth, access or messages.
+- **auth.** Five additive amendments, each taking its default:
+  a one-time confirmation bound to a purpose (a StepUp with a purpose
+  string, spent once); a PIN, with passkeys for biometrics; a cap on a
+  user's devices, with `Flow` saying whether the device is new;
+  `SignOutRefresh`; and proving an address that has no user behind it.
+- **ui A15.** `forms.TimeIn` is locked as drafted
+  ([ui#73](https://github.com/epistemer/ui/pull/73)).
+
+### D19. Who decides API, and what D2 keeps
+
+- **Additive API is the package's call.** A package's maintainer may
+  decide an additive change (a new function, option or field; nothing
+  existing changes meaning) and record it as an amendment that epistemer
+  can overturn. Breaking changes and interface locks stay epistemer's.
+  Each package's CLAUDE.md changes to say so.
+- **D2 becomes "used or cut".** Before `v1.0.0`, surface that no app uses
+  is cut, rather than an app growing to use it. The rest of D2 stands.
+
 ## 2026-12-11: migrations and seeds belong to models
 
 ### D17. models runs migrations and seeds (supersedes D12 R3's migrations)
