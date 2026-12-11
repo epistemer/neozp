@@ -1,8 +1,8 @@
 # neozp
 
 The home of decisions that span more than one neozp package. neozp is a Go
-framework built as twelve separate libraries (files and jobs are not yet
-released):
+framework built as thirteen separate libraries (files, jobs and audit are
+not yet released):
 
 | Package | What it does |
 |---|---|
@@ -17,6 +17,7 @@ released):
 | [messages](https://github.com/epistemer/messages) | email, SMS and Web Push through a bbolt outbox, in the reader's locale |
 | [files](https://github.com/epistemer/files) | file storage (a stub; its brief is next, D5) |
 | [jobs](https://github.com/epistemer/jobs) | background jobs (a stub; its brief waits for Confab's first job) |
+| [audit](https://github.com/epistemer/audit) | an append-only audit trail written in the app's PostgreSQL transaction (ADR 0003) |
 | [htmz](https://github.com/epistemer/htmz) | an additive fork of htmx 2, which ui serves (D8) |
 
 Each package keeps its own design, interface and roadmap in its repository.

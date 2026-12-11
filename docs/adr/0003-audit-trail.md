@@ -1,7 +1,8 @@
 # 0003: An audit trail written in the app's transaction
 
-- **Status:** proposed on 2026-12-11; where the package lives and the lock of
-  its interface wait on epistemer (Q1, Q2 below).
+- **Status:** accepted by epistemer on 2026-12-11 with the defaults of Q1 and
+  Q2: a new repository, [epistemer/audit](https://github.com/epistemer/audit),
+  whose interface is locked as drafted.
 - **Binds:** a new package (Q1), and every package that changes an app's
   records in the app's PostgreSQL transaction: the second approval
   ([#24](https://github.com/epistemer/neozp/issues/24)) and changes of power
@@ -111,6 +112,9 @@ about, so a record's history shows the approval beside the change it
 carried out.
 
 ## Questions for epistemer
+
+Both answered on 2026-12-11: epistemer took the defaults and created
+epistemer/audit.
 
 - **Q1. Where it lives.** Default: a new repository, `epistemer/audit`, the
   thirteenth package. It is small, has one job, and is useful to an app that
