@@ -20,7 +20,8 @@ belong to models:
   imports none of them.
 
 The design is models' [ADR 0009](https://github.com/epistemer/models/blob/main/docs/adr/0009-migrations-and-seeds.md).
-Its API is models' amendment A7, which waits for epistemer's lock. What
+Its API is models' amendment A7, locked by epistemer the same day with the
+defaults of M1–M8 and released as models v0.7.0 and `migrate/v0.7.0`. What
 this changes for other packages: Confab's `db/schema.sql` becomes a
 migrations directory, and its `migrate` and the SQL part of its `seed` use
 the runner. handlers' backlog no longer carries migrations.
