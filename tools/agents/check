@@ -132,14 +132,14 @@ for n in "${own[@]+"${own[@]}"}"; do
   if [ -n "$base" ]; then
     mb=$(git -C "$repo" merge-base "$base" HEAD) || { fail "no merge base with $base"; continue; }
     changed=$(git -C "$repo" diff --name-only "$mb" HEAD)
-    skill_changed=$(grep -c "^\.claude/skills/$n/" <<<"$changed")
+    skill_changed=$(grep -c "^\.claude/skills/$n/" <<<"$changed" || true)
 
     if command -v go >/dev/null; then
       bin=$(mktemp -d)/apisurface
       (cd "$here" && go build -o "$bin" ./apisurface) || { fail "can't build apisurface"; continue; }
       old=$(mktemp -d)
       git -C "$repo" worktree add -q --detach "$old" "$mb"
-      diffout=$(diff <("$bin" "$old") <("$bin" "$repo") | grep '^[<>]')
+      diffout=$(diff <("$bin" "$old") <("$bin" "$repo") | grep '^[<>]' || true)
       git -C "$repo" worktree remove --force "$old"
       if [ -n "$diffout" ] && [ "$skill_changed" = 0 ]; then
         fail "the exported API changed, but .claude/skills/$n/ didn't; describe the change in the skill (and its .agents copy)"
@@ -152,11 +152,12 @@ for n in "${own[@]+"${own[@]}"}"; do
     fi
 
     if [ -f "$repo/CHANGELOG.md" ]; then
-      git -C "$repo" diff "$mb" HEAD -- CHANGELOG.md | grep -E '^\+## \[' | grep -vi unreleased |
-        sed -E 's/^\+## \[([^]]*)\].*/\1/' | while read -r v; do
-          case "$v" in v*|*/v*) ;; *) v="v$v" ;; esac
-          grep -qx "$v" <<<"$tags" || { echo "::error::CHANGELOG.md releases $v, but $n's skill tag line doesn't name it"; exit 1; }
-        done || status=1
+      released=$(git -C "$repo" diff "$mb" HEAD -- CHANGELOG.md | grep -E '^\+## \[' |
+        grep -vi unreleased | sed -E 's/^\+## \[([^]]*)\].*/\1/' || true)
+      for v in $released; do
+        case "$v" in v*|*/v*) ;; *) v="v$v" ;; esac
+        grep -qx "$v" <<<"$tags" || fail "CHANGELOG.md releases $v, but $n's skill tag line doesn't name it"
+      done
     fi
   fi
 done
