@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# sync vendors neozp skills into a repository, for Claude Code
+# (.claude/skills/<name>/) and for Gemini/agy (.agents/skills/<name>/).
+#
+#   tools/skills/sync [-check] [-ref REF] [-from DIR] TARGET NAME...
+#
+# NAME is a neozp package (auth, cfgx, ...) or "neozp" for the design rules;
+# "neozp" also vendors the standing decisions, .agents/rules/neozp.md, which
+# the target's AGENTS.md imports.
+# Each skill is read from the package's repository at REF (default: its
+# default branch, main or master), or
+# from DIR/<name> when -from names a folder of local checkouts. TARGET gets
+# both copies and a line per skill in .claude/skills/VENDORED.
+# With -check nothing is written; the exit status is 1 when TARGET's copies
+# differ from the source or from each other.
+set -euo pipefail
+
+check=0 ref=main from=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -check) check=1; shift ;;
+    -ref) ref="$2"; shift 2 ;;
+    -from) from="$2"; shift 2 ;;
+    -h|-help|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -*) echo "sync: unknown flag $1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+[ $# -ge 2 ] || { echo "usage: sync [-check] [-ref REF] [-from DIR] TARGET NAME..." >&2; exit 2; }
+target=$1; shift
+[ -d "$target" ] || { echo "sync: $target is not a folder" >&2; exit 2; }
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+status=0
+manifest="$work/VENDORED"
+
+for name in "$@"; do
+  case "$name" in *[!a-z0-9-]*|"") echo "sync: bad name $name" >&2; exit 2 ;; esac
+  if [ -n "$from" ]; then
+    src="$from/$name"
+    at=$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo local)
+    commit=$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo local)
+  else
+    src="$work/$name"
+    if [ "$ref" = main ]; then
+      # main means the default branch, which is master in htmz.
+      git clone -q --depth 1 "https://github.com/epistemer/$name" "$src"
+    else
+      git clone -q --depth 1 --branch "$ref" "https://github.com/epistemer/$name" "$src"
+    fi
+    at=$(git -C "$src" rev-parse --abbrev-ref HEAD)
+    commit=$(git -C "$src" rev-parse --short HEAD)
+  fi
+  skill="$src/.claude/skills/$name"
+  [ -f "$skill/SKILL.md" ] || { echo "sync: $name has no .claude/skills/$name/SKILL.md at $ref" >&2; exit 1; }
+  echo "$name epistemer/$name@$at ($commit)" >> "$manifest"
+  for dest in "$target/.claude/skills/$name" "$target/.agents/skills/$name"; do
+    if [ "$check" = 1 ]; then
+      if ! diff -r -q "$skill" "$dest" >/dev/null 2>&1; then
+        echo "sync: $dest differs from epistemer/$name@$ref" >&2
+        status=1
+      fi
+    else
+      rm -rf "$dest"
+      mkdir -p "$(dirname "$dest")"
+      cp -R "$skill" "$dest"
+    fi
+  done
+  if [ "$name" = neozp ]; then
+    rules="$src/.agents/rules/neozp.md"
+    [ -f "$rules" ] || { echo "sync: neozp has no .agents/rules/neozp.md at $ref" >&2; exit 1; }
+    if [ "$check" = 1 ]; then
+      cmp -s "$rules" "$target/.agents/rules/neozp.md" ||
+        { echo "sync: $target/.agents/rules/neozp.md differs from epistemer/neozp@$ref" >&2; status=1; }
+    else
+      mkdir -p "$target/.agents/rules"
+      cp "$rules" "$target/.agents/rules/neozp.md"
+    fi
+  fi
+done
+
+if [ "$check" = 0 ]; then
+  {
+    echo "# Vendored by neozp tools/skills/sync; edit the package's own skill, not these copies."
+    cat "$manifest"
+  } > "$target/.claude/skills/VENDORED"
+  echo "synced $# skill(s) into $target"
+fi
+exit $status

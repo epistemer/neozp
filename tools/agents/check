@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# check keeps a neozp repository's agent files and skills honest, so that
+# Claude and Gemini read the same rules and no skill goes stale.
+#
+#   tools/agents/check [-base REF] [-release TAG] [REPO]
+#
+# Always (REPO defaults to the current folder):
+#   1. CLAUDE.md and GEMINI.md each import AGENTS.md (a line "@AGENTS.md")
+#      and stay short (at most 20 lines): rules for both models live in
+#      AGENTS.md. AGENTS.md imports .agents/rules/neozp.md, which matches
+#      neozp's copy.
+#   2. Every skill under .claude/skills has an identical copy under
+#      .agents/skills, and the vendored neozp skill matches neozp's.
+#   3. In an app (a repository that vendors package skills), each neozp
+#      module in a go.mod is covered by the vendored skill of its package,
+#      written for that version or a later one.
+# With -base REF (a pull request's base), for the repository's own skill:
+#   4. If the exported Go API changed since REF, the skill changed too.
+#   5. If CHANGELOG.md gained a release, the skill's tag line names it.
+# With -release TAG (before pushing a tag, and on the tag's CI run):
+#   6. The skill's tag line names TAG.
+#
+# A skill's tag line is the one that starts "Release tags this skill is
+# written for:", followed by the git tags it describes, such as
+# `v0.10.0`, `apikey/v0.2.0`. The neozp checkout this script sits in is the
+# source of truth for .agents/rules/neozp.md and the neozp skill.
+set -uo pipefail
+
+base="" release=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -base) base="$2"; shift 2 ;;
+    -release) release="$2"; shift 2 ;;
+    -h|-help|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    -*) echo "check: unknown flag $1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+repo=$(cd "${1:-.}" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+neozp=$(cd "$here/../.." && pwd)
+status=0
+fail() { echo "::error::$*"; status=1; }
+note() { echo "::notice::$*"; }
+
+taglist() { # the tags on a skill's tag line, one per line
+  grep -m1 '^Release tags this skill is written for:' "$1" 2>/dev/null |
+    grep -oE '[a-z0-9/._-]*v[0-9]+\.[0-9]+\.[0-9]+' || true
+}
+newest() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
+
+# 1. Agent files.
+for f in CLAUDE.md GEMINI.md; do
+  if [ ! -f "$repo/$f" ]; then fail "$f is missing"; continue; fi
+  grep -qx '@AGENTS.md' "$repo/$f" || fail "$f does not import AGENTS.md (a line \"@AGENTS.md\")"
+  n=$(wc -l < "$repo/$f")
+  [ "$n" -le 20 ] || fail "$f has $n lines; rules for both models belong in AGENTS.md, and $f keeps only notes on its own tools (20 lines at most)"
+done
+if [ ! -f "$repo/AGENTS.md" ]; then
+  fail "AGENTS.md is missing"
+else
+  grep -qx '@.agents/rules/neozp.md' "$repo/AGENTS.md" || fail "AGENTS.md does not import .agents/rules/neozp.md"
+fi
+if [ "$repo" != "$neozp" ]; then
+  cmp -s "$neozp/.agents/rules/neozp.md" "$repo/.agents/rules/neozp.md" ||
+    fail ".agents/rules/neozp.md differs from neozp's; run neozp's tools/skills/sync $repo neozp"
+fi
+
+# 2. Skill copies.
+own=()
+vendored=$(awk '!/^#/ {print $1}' "$repo/.claude/skills/VENDORED" 2>/dev/null)
+for d in "$repo"/.claude/skills/*/; do
+  [ -d "$d" ] || continue
+  n=$(basename "$d")
+  diff -r -q "$d" "$repo/.agents/skills/$n" >/dev/null 2>&1 ||
+    fail ".claude/skills/$n and .agents/skills/$n differ; copy the first over the second"
+  if grep -qx "$n" <<<"$vendored"; then
+    if [ "$n" = neozp ] && [ "$repo" != "$neozp" ]; then
+      diff -r -q "$neozp/.claude/skills/neozp" "$d" >/dev/null ||
+        fail "the vendored neozp skill differs from neozp's; run neozp's tools/skills/sync $repo neozp"
+    fi
+  else
+    own+=("$n")
+  fi
+done
+for d in "$repo"/.agents/skills/*/; do
+  [ -d "$d" ] || continue
+  [ -d "$repo/.claude/skills/$(basename "$d")" ] || fail ".agents/skills/$(basename "$d") has no .claude/skills twin"
+done
+
+# 3. An app's go.mod against its vendored skills.
+if grep -qv '^neozp$' <<<"$vendored" && [ -n "$vendored" ]; then
+  while read -r mod ver; do
+    rest=${mod#github.com/epistemer/}
+    pkg=${rest%%/*}
+    [ "$pkg" = "$(basename "$repo")" ] && continue
+    case "$ver" in v0.0.0-*|*-0.*) note "$mod $ver is a pseudo-version; not checked"; continue ;; esac
+    sub=""; [ "$rest" != "$pkg" ] && sub="${rest#*/}/"
+    skill="$repo/.claude/skills/$pkg/SKILL.md"
+    if [ ! -f "$skill" ]; then
+      fail "go.mod requires $mod but the $pkg skill isn't vendored; run neozp's tools/skills/sync with $pkg"
+      continue
+    fi
+    have=$(taglist "$skill" | grep -E "^${sub}v[0-9]" | sed "s|^${sub}||" | sort -V | tail -1)
+    if [ -z "$have" ]; then
+      fail "the vendored $pkg skill names no tag for ${sub:-the root module of }$pkg, which go.mod requires at $ver; sync a newer skill"
+    elif [ "$have" = "$ver" ]; then
+      :
+    elif [ "$(newest "$have" "$ver")" = "$ver" ]; then
+      fail "go.mod requires $mod $ver, but the vendored $pkg skill is written for ${sub}$have; sync the skill at $pkg's newest release"
+    else
+      note "the vendored $pkg skill is written for ${sub}$have, newer than $mod $ver in go.mod; it may describe API this app can't use yet"
+    fi
+  done < <(find "$repo" -name go.mod -not -path '*/testdata/*' -not -path '*/.git/*' -exec \
+    awk '/^require *\(/ {r=1; next} r && /^\)/ {r=0; next}
+         /^require / {print $2, $3; next} r {print $1, $2}' {} + |
+    grep '^github.com/epistemer/' | sort -u)
+fi
+
+# 4-6. The repository's own skill.
+for n in "${own[@]+"${own[@]}"}"; do
+  skill="$repo/.claude/skills/$n/SKILL.md"
+  [ "$n" = neozp ] && continue
+  tags=$(taglist "$skill")
+  [ -n "$tags" ] || fail "$n's skill has no line \"Release tags this skill is written for: ...\""
+
+  if [ -n "$release" ]; then
+    grep -qx "$release" <<<"$tags" ||
+      fail "tag $release: $n's skill isn't written for it; update the skill (and its tag line) before tagging"
+  fi
+
+  if [ -n "$base" ]; then
+    mb=$(git -C "$repo" merge-base "$base" HEAD) || { fail "no merge base with $base"; continue; }
+    changed=$(git -C "$repo" diff --name-only "$mb" HEAD)
+    skill_changed=$(grep -c "^\.claude/skills/$n/" <<<"$changed" || true)
+
+    if command -v go >/dev/null; then
+      bin=$(mktemp -d)/apisurface
+      (cd "$here/apisurface" && go build -o "$bin" .) || { fail "can't build apisurface"; continue; }
+      old=$(mktemp -d)
+      git -C "$repo" worktree add -q --detach "$old" "$mb"
+      diffout=$(diff <("$bin" "$old") <("$bin" "$repo") | grep '^[<>]' || true)
+      git -C "$repo" worktree remove --force "$old"
+      if [ -n "$diffout" ] && [ "$skill_changed" = 0 ]; then
+        fail "the exported API changed, but .claude/skills/$n/ didn't; describe the change in the skill (and its .agents copy)"
+        echo "$diffout" | head -40
+      elif [ -n "$diffout" ]; then
+        note "the exported API changed and so did the skill; reviewers, check the skill covers it"
+      fi
+    else
+      note "go is not installed; the API check was skipped"
+    fi
+
+    if [ -f "$repo/CHANGELOG.md" ]; then
+      released=$(git -C "$repo" diff "$mb" HEAD -- CHANGELOG.md | grep -E '^\+## \[' |
+        grep -vi unreleased | sed -E 's/^\+## \[([^]]*)\].*/\1/' || true)
+      for v in $released; do
+        case "$v" in v*|*/v*) ;; *) v="v$v" ;; esac
+        grep -qx "$v" <<<"$tags" || fail "CHANGELOG.md releases $v, but $n's skill tag line doesn't name it"
+      done
+    fi
+  fi
+done
+
+[ "$status" = 0 ] && echo "agents check: ok"
+exit $status

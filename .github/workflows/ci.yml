@@ -45,8 +45,31 @@ jobs:
 
       - name: Build, vet and test each module
         run: |
-          for m in tools/surface; do
+          for m in tools/surface tools/agents/apisurface; do
             echo "::group::$m"
             (cd "$m" && go build ./... && go vet ./... && go test -race ./...)
             echo "::endgroup::"
           done
+
+  skills:
+    name: Skills
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          cache: false
+
+      - name: Agent files and skills
+        run: |
+          args=()
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            args+=(-base "origin/${{ github.base_ref }}")
+          fi
+          tools/agents/check "${args[@]}" .
