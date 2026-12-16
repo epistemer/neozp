@@ -136,7 +136,7 @@ for n in "${own[@]+"${own[@]}"}"; do
 
     if command -v go >/dev/null; then
       bin=$(mktemp -d)/apisurface
-      (cd "$here" && go build -o "$bin" ./apisurface) || { fail "can't build apisurface"; continue; }
+      (cd "$here/apisurface" && go build -o "$bin" .) || { fail "can't build apisurface"; continue; }
       old=$(mktemp -d)
       git -C "$repo" worktree add -q --detach "$old" "$mb"
       diffout=$(diff <("$bin" "$old") <("$bin" "$repo") | grep '^[<>]' || true)
