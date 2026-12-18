@@ -31,9 +31,13 @@ go run github.com/epistemer/neozp/tools/lint/cmd/neozp-lint@latest -C . -baselin
   removing findings, and review the diff like code; never add lines by hand.
 - `-only enumlit,sqlwords` runs some of the checks.
 
-A baseline line is the file, the check and the message, separated by tabs,
-then how many times that message appears in that file. It holds no line
-numbers, so moving code does not change it.
+A baseline line is the file, the check and the finding's key, separated by
+tabs, then how many times that key appears in that file. It holds no line
+numbers, so moving code does not change it. The key is the message without
+the part that depends on other packages: `sqlwords`, `declkeys` and the
+plain-string rule of `enumlit` name the packages that declare a value in
+their message, and leave them out of the key, so a package that starts
+declaring the same value elsewhere does not change every line.
 
 `declkeys` sees the keys of every package in the run, not only the ones a
 package imports, when run by `neozp-lint`. Under `go vet` it sees imported

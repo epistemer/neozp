@@ -126,7 +126,8 @@ func run(pass *analysis.Pass) (any, error) {
 				return true
 			}
 			if h, ok := all[v]; ok {
-				pass.Reportf(lit.Pos(), "%s repeats the key declared by %s; use the declared value", lit.Value, h)
+				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: lit.Value + " repeats a declared key",
+					Message: fmt.Sprintf("%s repeats the key declared by %s; use the declared value", lit.Value, h)})
 			}
 			return true
 		})

@@ -12,6 +12,7 @@
 package sqlwords
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"regexp"
@@ -64,7 +65,8 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 				hs := append([]string(nil), holders...)
 				sort.Strings(hs)
-				pass.Reportf(lit.Pos(), "SQL text repeats '%s', which %s holds; pass the constant as a parameter", word, strings.Join(hs, " or "))
+				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: fmt.Sprintf("SQL text repeats '%s'", word),
+					Message: fmt.Sprintf("SQL text repeats '%s', which %s holds; pass the constant as a parameter", word, strings.Join(hs, " or "))})
 			}
 			return true
 		})

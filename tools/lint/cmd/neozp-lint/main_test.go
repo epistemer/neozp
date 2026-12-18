@@ -63,7 +63,7 @@ func TestLintFindsAndBaselineAllows(t *testing.T) {
 }
 
 func TestCompareCounts(t *testing.T) {
-	f := Finding{File: "a.go", Check: "mapkeys", Message: "m"}
+	f := Finding{File: "a.go", Check: "mapkeys", Message: "m", Key: "m"}
 	fresh, stale := Compare([]Finding{f, f}, map[string]int{f.key(): 1, "b.go\tx\ty": 2})
 	if len(fresh) != 1 || len(stale) != 2 {
 		t.Fatalf("fresh %v stale %v", fresh, stale)

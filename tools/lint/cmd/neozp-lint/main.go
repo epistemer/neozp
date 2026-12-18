@@ -67,9 +67,14 @@ type Finding struct {
 	Col     int
 	Check   string
 	Message string
+	// Key is what the baseline counts: the diagnostic's category when it has
+	// one, else its message. A category leaves out what changes with code
+	// elsewhere, such as which packages declare a value, so a finding keeps
+	// its baseline line while other packages change.
+	Key string
 }
 
-func (f Finding) key() string { return f.File + "\t" + f.Check + "\t" + f.Message }
+func (f Finding) key() string { return f.File + "\t" + f.Check + "\t" + f.Key }
 
 func run(dir, baseline string, write bool, only string, patterns []string) (int, error) {
 	abs, err := filepath.Abs(dir)
@@ -169,7 +174,11 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 		}
 		for _, d := range act.Diagnostics {
 			pos := act.Package.Fset.Position(d.Pos)
-			out = append(out, finding(dir, pos, act.Analyzer.Name, d.Message))
+			f := finding(dir, pos, act.Analyzer.Name, d.Message)
+			if d.Category != "" {
+				f.Key = d.Category
+			}
+			out = append(out, f)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -193,7 +202,7 @@ func finding(dir string, pos token.Position, check, msg string) Finding {
 	if err != nil {
 		rel = pos.Filename
 	}
-	return Finding{File: filepath.ToSlash(rel), Line: pos.Line, Col: pos.Column, Check: check, Message: msg}
+	return Finding{File: filepath.ToSlash(rel), Line: pos.Line, Col: pos.Column, Check: check, Message: msg, Key: msg}
 }
 
 // Compare returns the findings the baseline does not allow, and the
