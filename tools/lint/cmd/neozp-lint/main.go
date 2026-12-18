@@ -1,0 +1,265 @@
+// Command neozp-lint runs neozp's literal checks (enumlit, sqlwords,
+// declkeys, mapkeys, idparams) over a module, against a baseline.
+//
+//	neozp-lint [-C dir] [-baseline file] [-write] [-only list] [packages]
+//
+// Without -baseline every finding fails. With it, the findings the file
+// lists are allowed, a new one fails the run, and so does a listed one that
+// is gone, so the file only ever shrinks: run with -write to rewrite it
+// after removing findings, and review its diff like code. A baseline line
+// is file, check and message, separated by tabs, with how many times that
+// message appears in that file; it holds no line numbers, so moving code
+// does not touch it.
+package main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"go/token"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/epistemer/neozp/tools/lint/declkeys"
+	"github.com/epistemer/neozp/tools/lint/enumlit"
+	"github.com/epistemer/neozp/tools/lint/idparams"
+	"github.com/epistemer/neozp/tools/lint/mapkeys"
+	"github.com/epistemer/neozp/tools/lint/sqlwords"
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/checker"
+	"golang.org/x/tools/go/packages"
+)
+
+// Analyzers are the checks neozp-lint runs.
+var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer}
+
+func main() {
+	dir := flag.String("C", ".", "run in this module directory")
+	baseline := flag.String("baseline", "", "file listing the findings that are allowed")
+	write := flag.Bool("write", false, "write the current findings to -baseline instead of checking")
+	only := flag.String("only", "", "comma-separated checks to run (default: all)")
+	for _, a := range Analyzers {
+		a.Flags.VisitAll(func(f *flag.Flag) {
+			flag.Var(f.Value, a.Name+"."+f.Name, f.Usage)
+		})
+	}
+	flag.Parse()
+	patterns := flag.Args()
+	if len(patterns) == 0 {
+		patterns = []string{"./..."}
+	}
+	code, err := run(*dir, *baseline, *write, *only, patterns)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "neozp-lint:", err)
+		os.Exit(2)
+	}
+	os.Exit(code)
+}
+
+// Finding is one diagnostic, with its file relative to the module.
+type Finding struct {
+	File    string
+	Line    int
+	Col     int
+	Check   string
+	Message string
+}
+
+func (f Finding) key() string { return f.File + "\t" + f.Check + "\t" + f.Message }
+
+func run(dir, baseline string, write bool, only string, patterns []string) (int, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return 0, err
+	}
+	analyzers := Analyzers
+	if only != "" {
+		analyzers = nil
+		for _, n := range strings.Split(only, ",") {
+			found := false
+			for _, a := range Analyzers {
+				if a.Name == strings.TrimSpace(n) {
+					analyzers, found = append(analyzers, a), true
+				}
+			}
+			if !found {
+				return 0, fmt.Errorf("no check named %q", n)
+			}
+		}
+	}
+	findings, err := Lint(abs, analyzers, patterns)
+	if err != nil {
+		return 0, err
+	}
+	if write {
+		if baseline == "" {
+			return 0, fmt.Errorf("-write needs -baseline")
+		}
+		return 0, writeBaseline(baseline, findings)
+	}
+	allowed := map[string]int{}
+	if baseline != "" {
+		if allowed, err = readBaseline(baseline); err != nil {
+			return 0, err
+		}
+	}
+	fresh, stale := Compare(findings, allowed)
+	for _, f := range fresh {
+		fmt.Printf("%s:%d:%d: %s: %s\n", f.File, f.Line, f.Col, f.Check, f.Message)
+	}
+	for _, s := range stale {
+		fmt.Printf("%s: baseline lists it %d more time(s) than the code has it; run with -write to shrink the baseline\n", strings.ReplaceAll(s, "\t", ": "), 1)
+	}
+	if len(fresh) > 0 || len(stale) > 0 {
+		fmt.Fprintf(os.Stderr, "neozp-lint: %d new finding(s), %d baseline line(s) to remove\n", len(fresh), len(stale))
+		return 1, nil
+	}
+	return 0, nil
+}
+
+// Lint runs the analyzers over the packages that patterns name in dir and
+// returns their findings, sorted.
+func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Finding, error) {
+	cfg := &packages.Config{Mode: packages.LoadAllSyntax, Dir: dir, Tests: false}
+	pkgs, err := packages.Load(cfg, patterns...)
+	if err != nil {
+		return nil, err
+	}
+	var loadErrs []string
+	packages.Visit(pkgs, nil, func(p *packages.Package) {
+		for _, e := range p.Errors {
+			loadErrs = append(loadErrs, e.Error())
+		}
+	})
+	if len(loadErrs) > 0 {
+		return nil, fmt.Errorf("packages do not load:\n%s", strings.Join(loadErrs, "\n"))
+	}
+	if slices.Contains(analyzers, declkeys.Analyzer) {
+		// A first run collects every package's declared keys, so the
+		// second sees keys from packages a package does not import.
+		first, err := checker.Analyze([]*analysis.Analyzer{declkeys.Analyzer}, pkgs, nil)
+		if err != nil {
+			return nil, err
+		}
+		for act := range first.All() {
+			for _, pf := range act.AllPackageFacts() {
+				if k, ok := pf.Fact.(*declkeys.Keys); ok {
+					for key, h := range k.M {
+						declkeys.Known[key] = h
+					}
+				}
+			}
+		}
+	}
+	graph, err := checker.Analyze(analyzers, pkgs, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out []Finding
+	for act := range graph.All() {
+		if !act.IsRoot {
+			continue
+		}
+		if act.Err != nil {
+			return nil, fmt.Errorf("%s on %s: %v", act.Analyzer.Name, act.Package.PkgPath, act.Err)
+		}
+		for _, d := range act.Diagnostics {
+			pos := act.Package.Fset.Position(d.Pos)
+			out = append(out, finding(dir, pos, act.Analyzer.Name, d.Message))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.File != b.File {
+			return a.File < b.File
+		}
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		if a.Col != b.Col {
+			return a.Col < b.Col
+		}
+		return a.Check < b.Check
+	})
+	return out, nil
+}
+
+func finding(dir string, pos token.Position, check, msg string) Finding {
+	rel, err := filepath.Rel(dir, pos.Filename)
+	if err != nil {
+		rel = pos.Filename
+	}
+	return Finding{File: filepath.ToSlash(rel), Line: pos.Line, Col: pos.Column, Check: check, Message: msg}
+}
+
+// Compare returns the findings the baseline does not allow, and the
+// baseline keys that are listed more often than they occur.
+func Compare(findings []Finding, allowed map[string]int) (fresh []Finding, stale []string) {
+	left := map[string]int{}
+	for k, n := range allowed {
+		left[k] = n
+	}
+	for _, f := range findings {
+		if left[f.key()] > 0 {
+			left[f.key()]--
+			continue
+		}
+		fresh = append(fresh, f)
+	}
+	for k, n := range left {
+		for ; n > 0; n-- {
+			stale = append(stale, k)
+		}
+	}
+	sort.Strings(stale)
+	return fresh, stale
+}
+
+func readBaseline(path string) (map[string]int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	out := map[string]int{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for n := 1; sc.Scan(); n++ {
+		line := sc.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		i := strings.LastIndexByte(line, '\t')
+		if i < 0 {
+			return nil, fmt.Errorf("%s:%d: want file, check, message and count separated by tabs", path, n)
+		}
+		count, err := strconv.Atoi(line[i+1:])
+		if err != nil || count < 1 {
+			return nil, fmt.Errorf("%s:%d: bad count %q", path, n, line[i+1:])
+		}
+		out[line[:i]] += count
+	}
+	return out, sc.Err()
+}
+
+func writeBaseline(path string, findings []Finding) error {
+	counts := map[string]int{}
+	for _, f := range findings {
+		counts[f.key()]++
+	}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString("# neozp-lint baseline: findings allowed until they are fixed. Rewrite with -write; never add a line by hand.\n")
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s\t%d\n", k, counts[k])
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
