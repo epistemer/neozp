@@ -8,6 +8,7 @@ import (
 	"github.com/epistemer/neozp/tools/lint/idparams"
 	"github.com/epistemer/neozp/tools/lint/mapkeys"
 	"github.com/epistemer/neozp/tools/lint/sqlwords"
+	"github.com/epistemer/neozp/tools/lint/strfields"
 	"golang.org/x/tools/go/analysis/analysistest"
 )
 
@@ -29,4 +30,8 @@ func TestMapKeys(t *testing.T) {
 
 func TestIDParams(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), idparams.Analyzer, "example.com/org/shop/idparams")
+}
+
+func TestStrFields(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), strfields.Analyzer, "example.com/org/shop/strfields")
 }

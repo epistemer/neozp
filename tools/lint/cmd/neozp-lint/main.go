@@ -27,15 +27,17 @@ import (
 	"github.com/epistemer/neozp/tools/lint/declkeys"
 	"github.com/epistemer/neozp/tools/lint/enumlit"
 	"github.com/epistemer/neozp/tools/lint/idparams"
+	"github.com/epistemer/neozp/tools/lint/internal/enums"
 	"github.com/epistemer/neozp/tools/lint/mapkeys"
 	"github.com/epistemer/neozp/tools/lint/sqlwords"
+	"github.com/epistemer/neozp/tools/lint/strfields"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/checker"
 	"golang.org/x/tools/go/packages"
 )
 
 // Analyzers are the checks neozp-lint runs.
-var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer}
+var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer, strfields.Analyzer}
 
 func main() {
 	dir := flag.String("C", ".", "run in this module directory")
@@ -142,6 +144,17 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 	})
 	if len(loadErrs) > 0 {
 		return nil, fmt.Errorf("packages do not load:\n%s", strings.Join(loadErrs, "\n"))
+	}
+	// Every package of the run declares values for every other, so
+	// enumlit, sqlwords and strfields see a value declared in a package
+	// that the checked package does not import.
+	for _, root := range pkgs {
+		prefix := enums.ModulePrefix(root.PkgPath)
+		packages.Visit([]*packages.Package{root}, nil, func(p *packages.Package) {
+			if p.Types != nil && enums.InModule(p.PkgPath, prefix) {
+				enums.AddKnown(p.Types)
+			}
+		})
 	}
 	if slices.Contains(analyzers, declkeys.Analyzer) {
 		// A first run collects every package's declared keys, so the

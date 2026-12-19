@@ -10,11 +10,14 @@
 //   - a literal whose type is an enumeration, outside a const declaration
 //     (state == "actve" where state is a State);
 //   - a plain-string literal whose text is a declared value, where it is
-//     compared (== or !=), switched on, set as a struct field, or, with
-//     -enumlit.args, passed as an argument (s == "active" where s is a
-//     string and merchant.Active exists).
+//     compared (== or !=), switched on, set as a struct field, assigned to
+//     a variable or field, returned, or, with -enumlit.args, passed as an
+//     argument (s == "active" where s is a string and merchant.Active
+//     exists; dir := "sent" where payment.Sent exists).
 //
-// The empty string is never reported. Generated files are skipped.
+// Under neozp-lint a value declared anywhere in the run counts, not only in
+// the packages the checked package imports. The empty string is never
+// reported. Generated files are skipped.
 package enumlit
 
 import (
@@ -108,6 +111,20 @@ func check(pass *analysis.Pass, set *enums.Set, n ast.Node, stack []ast.Node) {
 		if args && !isConversion(pass, p) {
 			where = "passed"
 		}
+	case *ast.AssignStmt:
+		for _, r := range p.Rhs {
+			if r == ast.Expr(lit) {
+				where = "assigned"
+			}
+		}
+	case *ast.ValueSpec:
+		for _, r := range p.Values {
+			if r == ast.Expr(lit) {
+				where = "assigned"
+			}
+		}
+	case *ast.ReturnStmt:
+		where = "returned"
 	}
 	if where == "" {
 		return

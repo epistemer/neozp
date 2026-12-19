@@ -32,4 +32,14 @@ func uses(c Color, s string, k kind.Kind) {
 	_ = k == kind.Toy
 	_ = Color(s) == Green
 	_ = len("red")
+	dir := "toy"       // want `"toy" assigned as a plain string; kind.Toy holds this value`
+	dir = "green"      // want `"green" assigned as a plain string; enumlit.Green holds this value`
+	var other = "tool" // want `"tool" assigned as a plain string; kind.Tool holds this value`
+	_, _ = dir, other
+	label := "anything"
+	_ = label
+}
+
+func name() string {
+	return "red" // want `"red" returned as a plain string; enumlit.Red holds this value`
 }

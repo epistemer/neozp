@@ -62,6 +62,29 @@ func TestLintFindsAndBaselineAllows(t *testing.T) {
 	}
 }
 
+// A value declared in a package that another does not import still counts.
+func TestValuesFromPackagesNotImported(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/org/shop\n\ngo 1.27\n")
+	write("pay/pay.go", "package pay\n\ntype State string\n\nconst Sent State = \"sent\"\n")
+	write("move/move.go", "package move\n\nfunc Side(mine bool) string {\n\tdir := \"received\"\n\tif mine {\n\t\tdir = \"sent\"\n\t}\n\treturn dir\n}\n")
+	findings, err := Lint(dir, Analyzers, []string{"./..."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(findings) != 1 || findings[0].File != "move/move.go" || findings[0].Line != 6 || findings[0].Check != "enumlit" {
+		t.Fatalf("findings = %+v", findings)
+	}
+}
+
 func TestCompareCounts(t *testing.T) {
 	f := Finding{File: "a.go", Check: "mapkeys", Message: "m", Key: "m"}
 	fresh, stale := Compare([]Finding{f, f}, map[string]int{f.key(): 1, "b.go\tx\ty": 2})

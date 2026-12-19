@@ -6,6 +6,7 @@ package enums
 import (
 	"go/constant"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -43,7 +44,43 @@ func Of(pkg *types.Package) *Set {
 		}
 	}
 	walk(pkg)
+	for v, holders := range Known {
+		for _, h := range holders {
+			s.addValue(v, h)
+		}
+	}
 	return s
+}
+
+// Known holds values declared by packages a checked package may not
+// import, by value, as package.Name. neozp-lint fills it from every
+// package of a run with AddKnown before the checks start, so a value
+// declared anywhere in the module is known everywhere; under go vet it
+// stays empty and a package sees only what it imports.
+var Known = map[string][]string{}
+
+// AddKnown adds the string constants of p's scope, those of a defined
+// string type, to Known.
+func AddKnown(p *types.Package) {
+	scope := p.Scope()
+	for _, name := range scope.Names() {
+		c, ok := scope.Lookup(name).(*types.Const)
+		if !ok {
+			continue
+		}
+		named, ok := c.Type().(*types.Named)
+		if !ok || !IsString(named) || c.Val().Kind() != constant.String {
+			continue
+		}
+		v := constant.StringVal(c.Val())
+		if v == "" {
+			continue
+		}
+		h := c.Pkg().Name() + "." + c.Name()
+		if !slices.Contains(Known[v], h) {
+			Known[v] = append(Known[v], h)
+		}
+	}
 }
 
 // AddLocal adds constants declared inside functions of the package being
@@ -63,13 +100,13 @@ func (s *Set) add(c *types.Const) {
 	if v == "" {
 		return
 	}
-	name := c.Pkg().Name() + "." + c.Name()
-	for _, have := range s.Values[v] {
-		if have == name {
-			return
-		}
+	s.addValue(v, c.Pkg().Name()+"."+c.Name())
+}
+
+func (s *Set) addValue(v, name string) {
+	if !slices.Contains(s.Values[v], name) {
+		s.Values[v] = append(s.Values[v], name)
 	}
-	s.Values[v] = append(s.Values[v], name)
 }
 
 // IsEnum reports whether t is one of the set's enumeration types.
