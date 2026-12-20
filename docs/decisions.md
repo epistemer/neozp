@@ -24,8 +24,8 @@ packages with separate sign-ins).
   and an API key, and the generated `Mount` takes only the matching kind of
   guard (`handlers.SessionGuard` or `handlers.KeyGuard`), so the wrong guard
   doesn't compile.
-- Built as handlers A17 (epistemer/handlers#50): breaking for `authguard`
-  (A13's key half moves to `keyguard`), released with v0.8.0.
+- Built as handlers A18 (epistemer/handlers#50): breaking for `authguard`
+  (A13's key half moves to `keyguard`), released with v0.9.0.
 
 ## 2026-12-11: the first real app's picks
 
