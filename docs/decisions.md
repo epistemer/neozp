@@ -4,6 +4,29 @@ Decisions that bind more than one package, newest first. Each says who
 decided, when, and what it rests on. A package's own decisions stay in its
 repository.
 
+## 2026-12-20: one guard per kind of caller
+
+### D20. People and programs come in through different guards
+
+Decided by epistemer on 2026-12-20 ("I agree with option 1"), asked by the
+first real app, zaynpay. Its rewrite had put device agents' and partners'
+API keys through the dashboard's guard and its staff groups, which epistemer
+never chose and zp never did (zp keeps its API and its admin in separate
+packages with separate sign-ins).
+
+- **One guard admits one kind of caller.** People who sign in come in
+  through `handlers/authguard`, which admits sessions only. Programs that
+  call with an API key come in through `handlers/keyguard`, which admits
+  keys only, and judges a key by its scopes and its owner's own record (a
+  device's rights, a partner's grants), never by the groups people hold.
+- **The spec decides, at build time.** An OpenAPI document serves one kind
+  of caller; `handlers openapi` refuses one that lists both a bearer scheme
+  and an API key, and the generated `Mount` takes only the matching kind of
+  guard (`handlers.SessionGuard` or `handlers.KeyGuard`), so the wrong guard
+  doesn't compile.
+- Built as handlers A17 (epistemer/handlers#50): breaking for `authguard`
+  (A13's key half moves to `keyguard`), released with v0.8.0.
+
 ## 2026-12-11: the first real app's picks
 
 Decided by epistemer on 2026-12-11, taking Claude's pick on each of eight
