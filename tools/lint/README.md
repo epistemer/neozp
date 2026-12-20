@@ -30,7 +30,9 @@ go run github.com/epistemer/neozp/tools/lint/cmd/neozp-lint@latest -C . -baselin
   does a listed one that is gone, so the file only shrinks.
 - `-write` rewrites the baseline from the current findings. Run it after
   removing findings, and review the diff like code; never add lines by hand.
-- `-only enumlit,sqlwords` runs some of the checks.
+- `-only enumlit,sqlwords` runs some of the checks. With `-baseline` it
+  judges only those checks' lines; `-write` with `-only` is refused, since it
+  would drop the others' lines.
 
 A baseline line is the file, the check and the finding's key, separated by
 tabs, then how many times that key appears in that file. It holds no line

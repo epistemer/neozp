@@ -63,7 +63,7 @@ func run(pass *analysis.Pass) (any, error) {
 				if p == nil || !want[p.Name()] {
 					continue
 				}
-				b, ok := p.Type().(*types.Basic)
+				b, ok := types.Unalias(p.Type()).(*types.Basic)
 				if !ok || b.Kind() != types.String {
 					continue
 				}

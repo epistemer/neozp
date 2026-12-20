@@ -106,6 +106,9 @@ func run(dir, baseline string, write bool, only string, patterns []string) (int,
 		if baseline == "" {
 			return 0, fmt.Errorf("-write needs -baseline")
 		}
+		if only != "" {
+			return 0, fmt.Errorf("-write with -only would drop the other checks' baseline lines; write with every check")
+		}
 		return 0, writeBaseline(baseline, findings)
 	}
 	allowed := map[string]int{}
@@ -114,12 +117,29 @@ func run(dir, baseline string, write bool, only string, patterns []string) (int,
 			return 0, err
 		}
 	}
+	if only != "" {
+		// Lines of the checks that did not run are neither stale nor used.
+		ran := map[string]bool{}
+		for _, a := range analyzers {
+			ran[a.Name] = true
+		}
+		for k := range allowed {
+			if parts := strings.SplitN(k, "\t", 3); len(parts) < 3 || !ran[parts[1]] {
+				delete(allowed, k)
+			}
+		}
+	}
 	fresh, stale := Compare(findings, allowed)
 	for _, f := range fresh {
 		fmt.Printf("%s:%d:%d: %s: %s\n", f.File, f.Line, f.Col, f.Check, f.Message)
 	}
-	for _, s := range stale {
-		fmt.Printf("%s: baseline lists it %d more time(s) than the code has it; run with -write to shrink the baseline\n", strings.ReplaceAll(s, "\t", ": "), 1)
+	for i := 0; i < len(stale); {
+		j := i
+		for j < len(stale) && stale[j] == stale[i] {
+			j++
+		}
+		fmt.Printf("%s: baseline lists it %d more time(s) than the code has it; run with -write to shrink the baseline\n", strings.ReplaceAll(stale[i], "\t", ": "), j-i)
+		i = j
 	}
 	if len(fresh) > 0 || len(stale) > 0 {
 		fmt.Fprintf(os.Stderr, "neozp-lint: %d new finding(s), %d baseline line(s) to remove\n", len(fresh), len(stale))
@@ -256,14 +276,17 @@ func readBaseline(path string) (map[string]int, error) {
 			continue
 		}
 		i := strings.LastIndexByte(line, '\t')
-		if i < 0 {
+		if i < 0 || strings.Count(line[:i], "\t") < 2 {
 			return nil, fmt.Errorf("%s:%d: want file, check, message and count separated by tabs", path, n)
 		}
 		count, err := strconv.Atoi(line[i+1:])
 		if err != nil || count < 1 {
 			return nil, fmt.Errorf("%s:%d: bad count %q", path, n, line[i+1:])
 		}
-		out[line[:i]] += count
+		if _, dup := out[line[:i]]; dup {
+			return nil, fmt.Errorf("%s:%d: the same finding is listed twice; write its count once", path, n)
+		}
+		out[line[:i]] = count
 	}
 	return out, sc.Err()
 }

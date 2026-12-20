@@ -73,6 +73,6 @@ func plainStringKeys(t types.Type) bool {
 	if !ok {
 		return false
 	}
-	b, ok := m.Key().(*types.Basic)
+	b, ok := types.Unalias(m.Key()).(*types.Basic)
 	return ok && b.Kind() == types.String
 }

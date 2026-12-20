@@ -68,7 +68,7 @@ func AddKnown(p *types.Package) {
 		if !ok {
 			continue
 		}
-		named, ok := c.Type().(*types.Named)
+		named, ok := types.Unalias(c.Type()).(*types.Named)
 		if !ok || !IsString(named) || c.Val().Kind() != constant.String {
 			continue
 		}
@@ -88,7 +88,7 @@ func AddKnown(p *types.Package) {
 func (s *Set) AddLocal(c *types.Const) { s.add(c) }
 
 func (s *Set) add(c *types.Const) {
-	named, ok := c.Type().(*types.Named)
+	named, ok := types.Unalias(c.Type()).(*types.Named)
 	if !ok || !IsString(named) {
 		return
 	}
@@ -111,7 +111,7 @@ func (s *Set) addValue(v, name string) {
 
 // IsEnum reports whether t is one of the set's enumeration types.
 func (s *Set) IsEnum(t types.Type) bool {
-	named, ok := t.(*types.Named)
+	named, ok := types.Unalias(t).(*types.Named)
 	return ok && s.Types[named.Obj()]
 }
 

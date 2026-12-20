@@ -115,15 +115,18 @@ func report(pass *analysis.Pass, set *enums.Set, prefix string, x ast.Expr, lit 
 	if owner == "" {
 		return
 	}
-	key := fmt.Sprintf("%s.%s %s a string literal", owner, field.Name(), how)
+	// The literal is in the key: a baseline line must not cover a different one
+	// written in its place.
+	key := fmt.Sprintf("%s.%s %s %s", owner, field.Name(), how, lit.Value)
 	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: key,
 		Message: fmt.Sprintf("%s %s %s; give the field a declared type with constants", owner+"."+field.Name(), how, lit.Value)})
 }
 
 // owner names the struct type that holds the field, through pointers.
 func owner(t types.Type) string {
+	t = types.Unalias(t)
 	if p, ok := t.(*types.Pointer); ok {
-		t = p.Elem()
+		t = types.Unalias(p.Elem())
 	}
 	if n, ok := t.(*types.Named); ok {
 		return n.Obj().Name()

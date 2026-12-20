@@ -99,3 +99,60 @@ func TestOnlyUnknownCheck(t *testing.T) {
 	}
 	var _ []*analysis.Analyzer = Analyzers
 }
+
+// -only judges the baseline lines of the checks it ran, and -write with it
+// would drop the others.
+func TestOnlyWithBaseline(t *testing.T) {
+	dir := module(t)
+	base := filepath.Join(dir, "lint.baseline")
+	if code, err := run(dir, base, true, "", []string{"./..."}); err != nil || code != 0 {
+		t.Fatalf("write: %d %v", code, err)
+	}
+	if code, err := run(dir, base, false, "sqlwords", []string{"./..."}); err != nil || code != 0 {
+		t.Errorf("-only sqlwords with a baseline of enumlit lines: %d %v, want 0", code, err)
+	}
+	if code, err := run(dir, base, false, "enumlit", []string{"./..."}); err != nil || code != 0 {
+		t.Errorf("-only enumlit: %d %v, want 0", code, err)
+	}
+	if _, err := run(dir, base, true, "enumlit", []string{"./..."}); err == nil {
+		t.Error("-write with -only was allowed")
+	}
+}
+
+func TestBaselineMustBeWellFormed(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"two fields":  "shop.go\t1\n",
+		"duplicate":   "shop.go\tenumlit\t\"open\"\t1\nshop.go\tenumlit\t\"open\"\t1\n",
+		"zero count":  "shop.go\tenumlit\t\"open\"\t0\n",
+		"not a count": "shop.go\tenumlit\t\"open\"\tx\n",
+	} {
+		p := filepath.Join(dir, "b")
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readBaseline(p); err == nil {
+			t.Errorf("%s: the baseline was accepted", name)
+		}
+	}
+}
+
+// A baseline line for one literal does not cover another written in its place.
+func TestStrFieldsBaselineKeepsTheLiteral(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/org/shop\n\ngo 1.27\n")
+	write("shop.go", "package shop\n\ntype P struct{ Kind string }\n\nfunc a(p P) bool { return p.Kind == \"refund\" }\n")
+	base := filepath.Join(dir, "lint.baseline")
+	if code, err := run(dir, base, true, "", []string{"./..."}); err != nil || code != 0 {
+		t.Fatalf("write: %d %v", code, err)
+	}
+	write("shop.go", "package shop\n\ntype P struct{ Kind string }\n\nfunc a(p P) bool { return p.Kind == \"sale\" }\n")
+	if code, err := run(dir, base, false, "", []string{"./..."}); err != nil || code != 1 {
+		t.Errorf("another literal under the old line: %d %v, want 1", code, err)
+	}
+}
