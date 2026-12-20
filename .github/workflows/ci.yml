@@ -45,7 +45,7 @@ jobs:
 
       - name: Build, vet and test each module
         run: |
-          for m in tools/surface tools/agents/apisurface; do
+          for m in tools/surface tools/lint tools/agents/apisurface; do
             echo "::group::$m"
             (cd "$m" && go build ./... && go vet ./... && go test -race ./...)
             echo "::endgroup::"
