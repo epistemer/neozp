@@ -43,7 +43,7 @@ done
 repo=$(cd "${1:-.}" && pwd) || exit 2
 here=$(cd "$(dirname "$0")" && pwd)
 neozp=$(cd "$here/../.." && pwd)
-work=$(mktemp -d)
+work=$(mktemp -d) || { echo "check: can't make a temporary folder" >&2; exit 2; }
 trap 'rm -rf "$work"' EXIT
 status=0
 fail() { echo "::error::$*"; status=1; }
@@ -54,7 +54,29 @@ taglist() { # the tags on a skill's tag line, one per line
   grep -m1 '^Release tags this skill is written for:' "$1" 2>/dev/null |
     grep -oE '[a-z0-9/._-]*v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || true
 }
-newest() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }
+# semver A B: -1, 0 or 1 as version A is older than, equal to or newer
+# than B (vX.Y.Z[-pre]); a prerelease is older than its release.
+semver() {
+  awk -v a="${1#v}" -v b="${2#v}" 'function cmp(x, y,  xs, ys, xp, yp, i, n) {
+      split(x, xs, "-"); split(y, ys, "-")
+      split(xs[1], xp, "."); split(ys[1], yp, ".")
+      for (i = 1; i <= 3; i++) if (xp[i] + 0 != yp[i] + 0) return xp[i] + 0 < yp[i] + 0 ? -1 : 1
+      xr = substr(x, length(xs[1]) + 2); yr = substr(y, length(ys[1]) + 2)
+      if (xr == yr) return 0
+      if (xr == "") return 1
+      if (yr == "") return -1
+      return xr < yr ? -1 : 1
+    }
+    BEGIN { print cmp(a, b) }'
+}
+newest() { # newest of the versions on stdin
+  local best="" v
+  while IFS= read -r v; do
+    [ -n "$v" ] || continue
+    if [ -z "$best" ] || [ "$(semver "$v" "$best")" = 1 ]; then best=$v; fi
+  done
+  printf '%s\n' "$best"
+}
 
 # 1. Agent files.
 for f in CLAUDE.md GEMINI.md; do
@@ -103,7 +125,7 @@ done
 # 3. An app's go.mod against its vendored skills. A package repository
 # vendors only neozp's skill, and the neozp packages its go.mod requires are
 # checked by their own releases, not here.
-if grep -qvxF neozp <<<"$vendored"; then
+if [ -n "$vendored" ] && grep -qvxF neozp <<<"$vendored"; then
   find "$repo" -name go.mod -not -path '*/testdata/*' -not -path '*/.git/*' -exec \
     awk '/^require *\(/ {r=1; next} r && /^\)/ {r=0; next}
          /^require / {print $2, $3; next} r && NF >= 2 {print $1, $2}' {} + |
@@ -113,19 +135,21 @@ if grep -qvxF neozp <<<"$vendored"; then
     rest=$(sed -E 's#(^|/)v[0-9]+(/|$)#\1#; s#/$##' <<<"$rest") # drop a /vN major suffix
     pkg=${rest%%/*}
     [ "$pkg" = "$(basename "$repo")" ] && continue
-    case "$ver" in v0.0.0-*|*-0.[0-9]*) note "$mod $ver is a pseudo-version; not checked"; continue ;; esac
+    if grep -qE -- '-([0-9]+\.)?[0-9]{14}-[0-9a-f]{12}(\+incompatible)?$' <<<"$ver"; then
+      note "$mod $ver is a pseudo-version; not checked"; continue
+    fi
     sub=""; [ "$rest" != "$pkg" ] && sub="${rest#*/}/"
     skill="$repo/.claude/skills/$pkg/SKILL.md"
     if [ ! -f "$skill" ]; then
       fail "go.mod requires $mod but the $pkg skill isn't vendored; run neozp's tools/skills/sync with $pkg"
       continue
     fi
-    have=$(taglist "$skill" | awk -v p="$sub" 'index($0, p) == 1 && substr($0, length(p) + 1) ~ /^v[0-9]/ {print substr($0, length(p) + 1)}' | sort -V | tail -1)
+    have=$(taglist "$skill" | awk -v p="$sub" 'index($0, p) == 1 && substr($0, length(p) + 1) ~ /^v[0-9]/ {print substr($0, length(p) + 1)}' | newest)
     if [ -z "$have" ]; then
       fail "the vendored $pkg skill names no tag for ${sub:-the root module of }$pkg, which go.mod requires at $ver; sync a newer skill"
     elif [ "$have" = "$ver" ]; then
       :
-    elif [ "$(newest "$have" "$ver")" = "$ver" ]; then
+    elif [ "$(semver "$have" "$ver")" = -1 ]; then
       fail "go.mod requires $mod $ver, but the vendored $pkg skill is written for ${sub}$have; sync the skill at $pkg's newest release"
     else
       note "the vendored $pkg skill is written for ${sub}$have, newer than $mod $ver in go.mod; it may describe API this app can't use yet"
@@ -180,7 +204,10 @@ for n in "${pkgs[@]+"${pkgs[@]}"}"; do
     elif ! surface "$mb" "$work/old" || ! surface HEAD "$work/new"; then
       fail "can't read the exported API at $mb or HEAD, so the API check can't run"
     else
-      diff "$work/old" "$work/new" | grep '^[<>]' > "$work/apidiff" || true
+      diff "$work/old" "$work/new" > "$work/apidiff.raw"
+      rc=$?
+      [ $rc -le 1 ] || fail "can't compare the API surfaces"
+      grep '^[<>]' "$work/apidiff.raw" > "$work/apidiff" || true
       if [ -s "$work/apidiff" ] && [ "$skill_changed" = 0 ]; then
         fail "the exported API changed, but .claude/skills/$n/ didn't; describe the change in the skill (and its .agents copy)"
         head -40 "$work/apidiff"
@@ -192,7 +219,7 @@ for n in "${pkgs[@]+"${pkgs[@]}"}"; do
 
   if [ -f "$repo/CHANGELOG.md" ]; then
     git -C "$repo" diff "$mb" HEAD -- CHANGELOG.md |
-      sed -nE 's/^\+## +\[?([^] ]+)\]?.*/\1/p' | grep -viF unreleased > "$work/released" || true
+      sed -nE 's/^\+## +\[?(([a-z0-9._-]+\/)*v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\]?([ ]|$).*/\1/p' > "$work/released" || true
     while IFS= read -r v; do
       [ -n "$v" ] || continue
       case "$v" in v[0-9]*|*/v[0-9]*) ;; */[0-9]*) v="${v%/*}/v${v##*/}" ;; *) v="v$v" ;; esac

@@ -75,7 +75,15 @@ func Surface(root string) ([]string, error) {
 		}
 		rel, _ := filepath.Rel(root, filepath.Dir(path))
 		prefix := filepath.ToSlash(rel) + " package " + f.Name.Name
-		if c := buildConstraint(f); c != "" {
+		c := buildConstraint(f)
+		if fc := fileConstraint(name); fc != "" {
+			if c == "" || c == fc {
+				c = fc
+			} else {
+				c = fc + " && (" + c + ")"
+			}
+		}
+		if c != "" {
 			prefix += " [" + c + "]"
 		}
 		prefix += ": "
@@ -109,8 +117,9 @@ func buildConstraint(f *ast.File) string {
 	return ""
 }
 
-// ignored reports a file built only with the tag "ignore", which no build
-// sets.
+// ignored reports a file that no build includes: its constraint names the
+// tag "ignore" and no choice of the other tags, with "ignore" unset,
+// satisfies it. A constraint that doesn't name "ignore" never hides a file.
 func ignored(f *ast.File) bool {
 	c := buildConstraint(f)
 	if c == "" {
@@ -120,11 +129,80 @@ func ignored(f *ast.File) bool {
 	if err != nil {
 		return false
 	}
-	// The file is ignored when no set of tags without "ignore" builds it.
-	// Checking the expression with "ignore" false and every other tag both
-	// true and false covers the common forms.
-	return !x.Eval(func(t string) bool { return t != "ignore" }) &&
-		!x.Eval(func(t string) bool { return false })
+	var tags []string
+	named := false
+	seen := map[string]bool{}
+	var walk func(constraint.Expr)
+	walk = func(e constraint.Expr) {
+		switch e := e.(type) {
+		case *constraint.TagExpr:
+			if e.Tag == "ignore" {
+				named = true
+			} else if !seen[e.Tag] {
+				seen[e.Tag] = true
+				tags = append(tags, e.Tag)
+			}
+		case *constraint.NotExpr:
+			walk(e.X)
+		case *constraint.AndExpr:
+			walk(e.X)
+			walk(e.Y)
+		case *constraint.OrExpr:
+			walk(e.X)
+			walk(e.Y)
+		}
+	}
+	walk(x)
+	if !named || len(tags) > 16 {
+		return false
+	}
+	for mask := 0; mask < 1<<len(tags); mask++ {
+		on := map[string]bool{}
+		for i, t := range tags {
+			on[t] = mask&(1<<i) != 0
+		}
+		if x.Eval(func(t string) bool { return t != "ignore" && on[t] }) {
+			return false
+		}
+	}
+	return true
+}
+
+// fileConstraint is the build constraint a file's name implies
+// (x_linux.go, x_windows_amd64.go), or "".
+func fileConstraint(name string) string {
+	parts := strings.Split(strings.TrimSuffix(name, ".go"), "_")
+	if len(parts) < 2 {
+		return ""
+	}
+	last := parts[len(parts)-1]
+	if knownArch[last] {
+		if len(parts) >= 3 && knownOS[parts[len(parts)-2]] {
+			return parts[len(parts)-2] + " && " + last
+		}
+		return last
+	}
+	if knownOS[last] {
+		return last
+	}
+	return ""
+}
+
+var knownOS = map[string]bool{"aix": true, "android": true, "darwin": true, "dragonfly": true, "freebsd": true, "hurd": true, "illumos": true, "ios": true, "js": true, "linux": true, "nacl": true, "netbsd": true, "openbsd": true, "plan9": true, "solaris": true, "wasip1": true, "windows": true, "zos": true}
+
+var knownArch = map[string]bool{"386": true, "amd64": true, "arm": true, "arm64": true, "loong64": true, "mips": true, "mips64": true, "mips64le": true, "mipsle": true, "ppc64": true, "ppc64le": true, "riscv64": true, "s390x": true, "sparc64": true, "wasm": true}
+
+// mentionsIota reports whether an expression uses iota, so its constant's
+// value depends on its place in the block.
+func mentionsIota(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == "iota" {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 func declLines(fset *token.FileSet, decl ast.Decl) []string {
@@ -178,7 +256,7 @@ func declLines(fset *token.FileSet, decl ast.Decl) []string {
 					}
 					if d.Tok == token.CONST && i < len(values) {
 						l += " = " + render(fset, values[i])
-						if len(d.Specs) > 1 {
+						if mentionsIota(values[i]) {
 							l += fmt.Sprintf(" (line %d of its block)", idx)
 						}
 					} else if d.Tok == token.VAR && typ == nil && i < len(values) {
@@ -228,6 +306,14 @@ func stripType(t ast.Expr) ast.Expr {
 		}
 		return &ast.InterfaceType{Interface: it.Interface, Methods: &ast.FieldList{List: methods}}
 	}
+	switch x := t.(type) {
+	case *ast.StarExpr:
+		return &ast.StarExpr{Star: x.Star, X: stripType(x.X)}
+	case *ast.ArrayType:
+		return &ast.ArrayType{Lbrack: x.Lbrack, Len: x.Len, Elt: stripType(x.Elt)}
+	case *ast.MapType:
+		return &ast.MapType{Map: x.Map, Key: stripType(x.Key), Value: stripType(x.Value)}
+	}
 	st, ok := t.(*ast.StructType)
 	if !ok {
 		return t
@@ -236,6 +322,7 @@ func stripType(t ast.Expr) ast.Expr {
 	for _, f := range st.Fields.List {
 		g := *f
 		g.Doc, g.Comment = nil, nil
+		g.Type = stripType(f.Type)
 		if len(f.Names) == 0 { // embedded
 			kept = append(kept, &g)
 			continue

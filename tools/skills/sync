@@ -33,7 +33,15 @@ target=$1; shift
 if [ -n "$from" ] && [ "$refset" = 1 ]; then
   echo "sync: -ref and -from don't go together: -from copies what the checkouts hold" >&2; exit 2
 fi
-target=$(cd "$target" && pwd)
+target=$(cd "$target" && pwd -P)
+for name in "$@"; do # every name is checked before anything is copied
+  case "$name" in [a-z]*) ;; *) echo "sync: bad name $name" >&2; exit 2 ;; esac
+  case "$name" in *[!a-z0-9-]*) echo "sync: bad name $name" >&2; exit 2 ;; esac
+  # Only -from can name the target itself; a clone lands in a fresh folder.
+  if [ -n "$from" ] && [ -d "$from/$name" ] && [ "$(cd "$from/$name" && pwd -P)" = "$target" ]; then
+    echo "sync: $target is $name's own checkout; nothing to vendor" >&2; exit 2
+  fi
+done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -41,8 +49,6 @@ status=0
 manifest="$work/VENDORED"
 
 for name in "$@"; do
-  case "$name" in [a-z]*) ;; *) echo "sync: bad name $name" >&2; exit 2 ;; esac
-  case "$name" in *[!a-z0-9-]*) echo "sync: bad name $name" >&2; exit 2 ;; esac
   if [ -n "$from" ]; then
     src="$from/$name"
     at=$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo local)
@@ -57,9 +63,6 @@ for name in "$@"; do
     fi
     at=$(git -C "$src" rev-parse --abbrev-ref HEAD)
     commit=$(git -C "$src" rev-parse --short HEAD)
-  fi
-  if [ "$(cd "$src" && pwd)" = "$target" ]; then
-    echo "sync: $target is $name's own checkout; nothing to vendor" >&2; exit 2
   fi
   skill="$src/.claude/skills/$name"
   [ -f "$skill/SKILL.md" ] || { echo "sync: $name has no .claude/skills/$name/SKILL.md at $ref" >&2; exit 1; }
