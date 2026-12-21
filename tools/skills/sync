@@ -52,7 +52,7 @@ for name in "$@"; do
   if [ -n "$from" ]; then
     src="$from/$name"
     at=$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo local)
-    commit=$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo local)
+    commit=$(git -C "$src" rev-parse HEAD 2>/dev/null || echo local)
   else
     src="$work/$name"
     if [ "$ref" = main ]; then
@@ -62,7 +62,7 @@ for name in "$@"; do
       git clone -q --depth 1 --branch "$ref" "https://github.com/epistemer/$name" "$src"
     fi
     at=$(git -C "$src" rev-parse --abbrev-ref HEAD)
-    commit=$(git -C "$src" rev-parse --short HEAD)
+    commit=$(git -C "$src" rev-parse HEAD)
   fi
   skill="$src/.claude/skills/$name"
   [ -f "$skill/SKILL.md" ] || { echo "sync: $name has no .claude/skills/$name/SKILL.md at $ref" >&2; exit 1; }

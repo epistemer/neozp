@@ -21,7 +21,8 @@ tools/skills/sync -check ../myapp neozp auth cfgx
 ```
 
 `sync` writes both copies and `.claude/skills/VENDORED`, which records the
-source of each. Syncing `neozp` also copies `.agents/rules/neozp.md`,
+source of each, with the full commit, so an app's CI can run neozp's
+`tools/agents/check` at the very commit it vendored from. Syncing `neozp` also copies `.agents/rules/neozp.md`,
 epistemer's standing decisions, which the app's `AGENTS.md` imports.
 `../agents/check` checks all of it in CI. Don't edit a vendored copy: fix the package's skill and sync
 again.
