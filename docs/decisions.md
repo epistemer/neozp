@@ -8,24 +8,41 @@ repository.
 
 ### D20. People and programs come in through different guards
 
-Decided by epistemer on 2026-12-20 ("I agree with option 1"), asked by the
-first real app, zaynpay. Its rewrite had put device agents' and partners'
-API keys through the dashboard's guard and its staff groups, which epistemer
-never chose and zp never did (zp keeps its API and its admin in separate
-packages with separate sign-ins).
+Decided by epistemer on 2026-12-20, asked by the first real app, zaynpay.
+Of the three options put to him (one guard per kind of caller; one guard
+that admits both and keeps them apart inside; keep the shared guard as it
+was), he picked the first: "I agree with option 1". zaynpay's rewrite had
+put device agents' and partners' API keys through the dashboard's guard and
+its staff groups, which epistemer never chose. zp, the payments app it
+rewrites, never did either: it keeps its API and its admin in separate
+packages with separate sign-ins.
 
 - **One guard admits one kind of caller.** People who sign in come in
   through `handlers/authguard`, which admits sessions only. Programs that
   call with an API key come in through `handlers/keyguard`, which admits
-  keys only, and judges a key by its scopes and its owner's own record (a
-  device's rights, a partner's grants), never by the groups people hold.
-- **The spec decides, at build time.** An OpenAPI document serves one kind
-  of caller; `handlers openapi` refuses one that lists both a bearer scheme
-  and an API key, and the generated `Mount` takes only the matching kind of
-  guard (`handlers.SessionGuard` or `handlers.KeyGuard`), so the wrong guard
-  doesn't compile.
-- Built as handlers A18 (epistemer/handlers#50): breaking for `authguard`
-  (A13's key half moves to `keyguard`), released with v0.9.0.
+  keys only: it checks the key's scopes, then asks the app's own
+  `keyguard.Permissions` store whether the key's owner may use the route's
+  permission. What that store reads is the app's choice. zaynpay's reads a
+  device's or a partner's own record and never staff groups; that is
+  zaynpay's rule, not keyguard's.
+- **The spec decides, at build time.** In an OpenAPI document, an HTTP
+  `bearer` scheme means people (sessions), and an `apiKey` scheme in a
+  header means programs (keys). `handlers openapi` refuses any other
+  scheme, including an API key in a cookie, and refuses a document that
+  lists both kinds, in one operation or across operations. The `Mount` it
+  generates takes only the matching kind of guard (`handlers.SessionGuard`
+  or `handlers.KeyGuard`), so mounting such a document behind the wrong
+  guard doesn't compile.
+- **What the build doesn't check.** HTML route packages, which are only
+  ever people's, take the plain `handlers.Guard`; routes wired by hand
+  rather than generated get no such check either. There, each guard's
+  `Prepare` refuses at start-up what it can't admit (`keyguard` refuses
+  session routes, pages and fresh-proof windows).
+- Built as handlers A18 (epistemer/handlers#50), released with v0.9.0 and
+  `keyguard/v0.1.0`. Breaking: `authguard` loses A13's key half to
+  `keyguard`, `handlers openapi` refuses mixed documents and writes a
+  `callers` field into the routes file, and the generated `Mount` takes a
+  `SessionGuard` or `KeyGuard` in place of `handlers.Guard`.
 
 ## 2026-12-11: the first real app's picks
 
