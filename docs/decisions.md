@@ -9,9 +9,8 @@ repository.
 ### D20. People and programs come in through different guards
 
 Decided by epistemer on 2026-12-20, asked by the first real app, zaynpay.
-Of the three options put to him (one guard per kind of caller; one guard
-that admits both and keeps them apart inside; keep the shared guard as it
-was), he picked the first: "I agree with option 1". zaynpay's rewrite had
+Of the options put to him, he picked one guard per kind of caller (his
+words: "I agree with option 1"). zaynpay's rewrite had
 put device agents' and partners' API keys through the dashboard's guard and
 its staff groups, which epistemer never chose. zp, the payments app it
 rewrites, never did either: it keeps its API and its admin in separate
