@@ -6,15 +6,21 @@
 //	apisurface DIR
 //
 // It reads source only (no build, no module download). It skips internal,
-// testdata, vendor, examples, spikes and hidden folders, test files, main packages and files
-// that are never built (//go:build ignore). Unexported struct fields are
-// left out, so changing them is not an API change.
+// testdata, vendor, examples, spikes and hidden folders, test files, main
+// packages and files that are never built (//go:build ignore). Each line
+// starts with the folder, the package name and the file's build
+// constraint, if any, so a renamed package or a symbol that leaves one
+// platform shows. Constants carry their place in a const block and the
+// type and value they repeat from the line above (iota), and variables
+// without a type carry their value. Unexported struct fields, comments and
+// receiver names are left out, so changing them is not an API change.
 package main
 
 import (
 	"bytes"
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/printer"
 	"go/token"
@@ -68,7 +74,11 @@ func Surface(root string) ([]string, error) {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, filepath.Dir(path))
-		prefix := filepath.ToSlash(rel) + ": "
+		prefix := filepath.ToSlash(rel) + " package " + f.Name.Name
+		if c := buildConstraint(f); c != "" {
+			prefix += " [" + c + "]"
+		}
+		prefix += ": "
 		for _, decl := range f.Decls {
 			for _, l := range declLines(fset, decl) {
 				out = append(out, prefix+l)
@@ -83,18 +93,38 @@ func Surface(root string) ([]string, error) {
 	return dedupe(out), nil
 }
 
-func ignored(f *ast.File) bool {
+func buildConstraint(f *ast.File) string {
 	for _, cg := range f.Comments {
 		if cg.Pos() >= f.Package {
 			break
 		}
 		for _, c := range cg.List {
-			if strings.HasPrefix(c.Text, "//go:build") && strings.Contains(c.Text, "ignore") {
-				return true
+			if constraint.IsGoBuild(c.Text) {
+				if x, err := constraint.Parse(c.Text); err == nil {
+					return x.String()
+				}
 			}
 		}
 	}
-	return false
+	return ""
+}
+
+// ignored reports a file built only with the tag "ignore", which no build
+// sets.
+func ignored(f *ast.File) bool {
+	c := buildConstraint(f)
+	if c == "" {
+		return false
+	}
+	x, err := constraint.Parse("//go:build " + c)
+	if err != nil {
+		return false
+	}
+	// The file is ignored when no set of tags without "ignore" builds it.
+	// Checking the expression with "ignore" false and every other tag both
+	// true and false covers the common forms.
+	return !x.Eval(func(t string) bool { return t != "ignore" }) &&
+		!x.Eval(func(t string) bool { return false })
 }
 
 func declLines(fset *token.FileSet, decl ast.Decl) []string {
@@ -105,10 +135,22 @@ func declLines(fset *token.FileSet, decl ast.Decl) []string {
 		}
 		fn := *d
 		fn.Doc, fn.Body = nil, nil
+		if d.Recv != nil {
+			recv := *d.Recv
+			recv.List = nil
+			for _, f := range d.Recv.List {
+				g := *f
+				g.Names = nil
+				recv.List = append(recv.List, &g)
+			}
+			fn.Recv = &recv
+		}
 		return []string{render(fset, &fn)}
 	case *ast.GenDecl:
 		var out []string
-		for _, spec := range d.Specs {
+		var lastType ast.Expr
+		var lastValues []ast.Expr
+		for idx, spec := range d.Specs {
 			switch s := spec.(type) {
 			case *ast.TypeSpec:
 				if !s.Name.IsExported() {
@@ -119,16 +161,28 @@ func declLines(fset *token.FileSet, decl ast.Decl) []string {
 				ts.Type = stripType(s.Type)
 				out = append(out, "type "+render(fset, &ts))
 			case *ast.ValueSpec:
+				typ, values := s.Type, s.Values
+				if d.Tok == token.CONST && typ == nil && len(values) == 0 {
+					typ, values = lastType, lastValues // implicit repetition
+				}
+				if d.Tok == token.CONST {
+					lastType, lastValues = typ, values
+				}
 				for i, n := range s.Names {
 					if !n.IsExported() {
 						continue
 					}
 					l := d.Tok.String() + " " + n.Name
-					if s.Type != nil {
-						l += " " + render(fset, s.Type)
+					if typ != nil {
+						l += " " + render(fset, typ)
 					}
-					if d.Tok == token.CONST && i < len(s.Values) {
-						l += " = " + render(fset, s.Values[i])
+					if d.Tok == token.CONST && i < len(values) {
+						l += " = " + render(fset, values[i])
+						if len(d.Specs) > 1 {
+							l += fmt.Sprintf(" (line %d of its block)", idx)
+						}
+					} else if d.Tok == token.VAR && typ == nil && i < len(values) {
+						l += " = " + render(fset, values[i])
 					}
 					out = append(out, l)
 				}
@@ -162,8 +216,18 @@ func exportedRecv(fl *ast.FieldList) bool {
 	}
 }
 
-// stripType drops unexported struct fields and all field comments.
+// stripType drops unexported struct fields and all field and method
+// comments.
 func stripType(t ast.Expr) ast.Expr {
+	if it, ok := t.(*ast.InterfaceType); ok {
+		var methods []*ast.Field
+		for _, f := range it.Methods.List {
+			g := *f
+			g.Doc, g.Comment = nil, nil
+			methods = append(methods, &g)
+		}
+		return &ast.InterfaceType{Interface: it.Interface, Methods: &ast.FieldList{List: methods}}
+	}
 	st, ok := t.(*ast.StructType)
 	if !ok {
 		return t

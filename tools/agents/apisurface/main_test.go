@@ -7,18 +7,29 @@ import (
 	"testing"
 )
 
+func write(t *testing.T, dir, rel, src string) {
+	t.Helper()
+	p := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func surface(t *testing.T, dir string) string {
+	t.Helper()
+	got, err := Surface(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(got, "\n")
+}
+
 func TestSurface(t *testing.T) {
 	dir := t.TempDir()
-	write := func(rel, src string) {
-		p := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("shop.go", `package shop
+	write(t, dir, "shop.go", `package shop
 
 // Order is an order.
 type Order struct {
@@ -26,29 +37,63 @@ type Order struct {
 	notes string
 }
 
+// Store keeps orders.
+type Store interface {
+	// Get finds one.
+	Get(id int) Order
+}
+
 func (o *Order) Total() int { return 0 }
 func (o *Order) tax() int   { return 0 }
 func New() *Order          { return nil }
 func helper()              {}
 
+type Kind int
+
+const (
+	KindA Kind = iota
+	KindB
+	kindHidden
+)
+
 const Max = 3
+
 var Default = New()
 `)
-	write("internal/x/x.go", "package x\n\nfunc Hidden() {}\n")
-	write("shop_test.go", "package shop\n\nfunc TestOnly() {}\n")
-	write("cmd/tool/main.go", "package main\n\nfunc Exported() {}\n")
-	got, err := Surface(dir)
-	if err != nil {
-		t.Fatal(err)
+	write(t, dir, "shop_linux.go", "//go:build linux\n\npackage shop\n\nfunc OnLinux() {}\n")
+	write(t, dir, "gen.go", "//go:build ignore\n\npackage shop\n\nfunc Generator() {}\n")
+	write(t, dir, "real.go", "//go:build !ignore\n\npackage shop\n\nfunc NotIgnored() {}\n")
+	write(t, dir, "internal/x/x.go", "package x\n\nfunc Hidden() {}\n")
+	write(t, dir, "shop_test.go", "package shop\n\nfunc TestOnly() {}\n")
+	write(t, dir, "cmd/tool/main.go", "package main\n\nfunc Exported() {}\n")
+	want := strings.Join([]string{
+		". package shop [!ignore]: func NotIgnored()",
+		". package shop [linux]: func OnLinux()",
+		". package shop: const KindA Kind = iota (line 0 of its block)",
+		". package shop: const KindB Kind = iota (line 1 of its block)",
+		". package shop: const Max = 3",
+		". package shop: func (*Order) Total() int",
+		". package shop: func New() *Order",
+		". package shop: type Kind int",
+		". package shop: type Order struct { ID int }",
+		". package shop: type Store interface { Get(id int) Order }",
+		". package shop: var Default = New()",
+	}, "\n")
+	if got := surface(t, dir); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	want := []string{
-		".: const Max = 3",
-		".: func (o *Order) Total() int",
-		".: func New() *Order",
-		".: type Order struct { ID int }",
-		".: var Default",
+}
+
+// Comments and receiver names are not API; a renamed package is.
+func TestSurfaceIgnoresCommentsAndReceiverNames(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	write(t, a, "x.go", "package x\n\ntype T struct{}\n\n// Do does.\nfunc (t T) Do() {}\n")
+	write(t, b, "x.go", "package x\n\ntype T struct{}\n\n// Do does it.\nfunc (recv T) Do() {}\n")
+	if surface(t, a) != surface(t, b) {
+		t.Errorf("comments or receiver names changed the surface:\n%s\n%s", surface(t, a), surface(t, b))
 	}
-	if strings.Join(got, "\n") != strings.ReplaceAll(strings.Join(want, "\n"), ".: ", ".: ") {
-		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	write(t, b, "x.go", "package y\n\ntype T struct{}\n\nfunc (recv T) Do() {}\n")
+	if surface(t, a) == surface(t, b) {
+		t.Error("a renamed package didn't change the surface")
 	}
 }

@@ -67,9 +67,16 @@ jobs:
           cache: false
 
       - name: Agent files and skills
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           args=()
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            args+=(-base "origin/${{ github.base_ref }}")
+          if [ "$EVENT" = pull_request ]; then
+            args+=(-base "origin/$BASE_REF")
+          elif [ "$REF_TYPE" = tag ]; then
+            args+=(-release "$REF_NAME")
           fi
           tools/agents/check "${args[@]}" .
