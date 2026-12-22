@@ -5,7 +5,7 @@
 //
 // It reports:
 //
-//   - a literal with letters of a script other than Latin ("الأصول"),
+//   - a literal with letters of a script other than Latin ("Инструменты"),
 //     wherever it stands;
 //   - a literal under a language code in a map of texts by language
 //     (Text{"ar": ..., "en": "Assets"});

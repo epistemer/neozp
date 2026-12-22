@@ -40,6 +40,8 @@ not in code-reviews."
   text too. Give it a type, and give the fields and parameters that type.
 - Text a person reads is an `i18n.Key`, or an `errors.Key` for a refusal,
   never a literal, in one language or in several.
+  A test that needs another language makes its text from the declared one, and
+  no Arabic letter is written in any file (`tools/agents/check` refuses it).
 - `neozp-lint` (`tools/lint`) reports all of these. Fix a finding with a
   declaration that has a type, not by giving the string a name.
 - Where a neozp API still takes a plain `string` for a name (job names,

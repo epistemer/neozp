@@ -20,7 +20,7 @@ type Aisle struct {
 // The shape this check exists for: names people read, typed into the code
 // once for each language.
 var Aisles = []Aisle{
-	{"tools", Text{"ar": "العدد", "en": "Tools"}, "Hand tools"},        // want `"العدد" is written per language` `"Tools" is written per language` `"Hand tools" is given as Suggest`
+	{"tools", Text{"ru": "Инструменты", "en": "Tools"}, "Hand tools"},  // want `"Инструменты" is written per language` `"Tools" is written per language` `"Hand tools" is given as Suggest`
 	{Key: "toys", Name: Text{"en": "toys"}, Suggest: "Toys and games"}, // want `"toys" is written per language` `"Toys and games" is given as Suggest`
 	{Key: "garden", Suggest: "none"},
 }
@@ -29,8 +29,8 @@ var Aisles = []Aisle{
 var (
 	L10nTools = i18n.Key("aisle.tools", "Hand tools")
 	ErrGone   = errors.Key("errors.shop.gone", "the shelf is gone")
-	arabic    = i18n.Locale{Code: "ar", NativeName: "العربية"}
-	locales   = []*i18n.Locale{{Code: "ar", NativeName: "العربية"}}
+	russian   = i18n.Locale{Code: "ru", NativeName: "Русский"}
+	locales   = []*i18n.Locale{{Code: "ru", NativeName: "Русский"}}
 )
 
 const reached = "the shelf is already full"
@@ -48,7 +48,7 @@ func uses(id int) *i18n.K {
 	close(id, "expired")
 	r := row{DisplayName: "Aisle", FileName: "aisle.csv"} // want `"Aisle" is given as DisplayName`
 	r.Note = "Ask the staff"                              // want `"Ask the staff" is given as Note`
-	welcome := "أهلا"                                     // want `"أهلا" is written in one language`
+	welcome := "Добро"                                    // want `"Добро" is written in one language`
 	fmt.Println("no translation needed in a log", r, welcome)
 	_ = map[string]string{"to": "Cairo", "id": "Seven"}
 	return i18n.Static("Not built yet") // want `"Not built yet" is shown untranslated`
@@ -84,7 +84,7 @@ func shapes(r refuser) {
 	_ = map[string]string{"env": "prod", "url": "https://shop.example"}
 	_ = map[string]string{"ar_EG": "one", "en-GB": "two"} // want `"one" is written per language` `"two" is written per language`
 	// One text is one finding, however it is put together.
-	_ = i18n.Static("أهلا " + "وسهلا")                        // want `"أهلا وسهلا" is shown untranslated`
-	together := ("أهلا " + "وسهلا")                           // want `"أهلا وسهلا" is written in one language`
+	_ = i18n.Static("Добро " + "пожаловать")                  // want `"Добро пожаловать" is shown untranslated`
+	together := ("Добро " + "пожаловать")                     // want `"Добро пожаловать" is written in one language`
 	_ = Aisle{Name: Text{"en": ("Tools")}, Suggest: together} // want `"Tools" is written per language`
 }

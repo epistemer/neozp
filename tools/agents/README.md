@@ -4,7 +4,7 @@ Keeps every neozp repository's agent files and skills in step, so Claude,
 Gemini and agy read the same rules and no skill ships stale.
 
 - `check`: run in CI by every neozp package and app (see its header for the
-  six checks). Locally: `../neozp/tools/agents/check` from a checkout,
+  seven checks). Locally: `../neozp/tools/agents/check` from a checkout,
   `-base origin/main` to check a branch, `-release vX.Y.Z` before pushing a
   tag.
 - `apisurface`: prints a folder's exported Go API, one sorted line per
