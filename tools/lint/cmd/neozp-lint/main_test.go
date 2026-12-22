@@ -111,8 +111,8 @@ type Aisle struct {
 }
 
 var Aisles = []Aisle{
-	{AisleTools, Text{"ar": "العدد", "en": "Tools"}},
-	{AisleToys, Text{"ar": "الألعاب", "en": "Toys"}},
+	{AisleTools, Text{"ru": "Инструменты", "en": "Tools"}},
+	{AisleToys, Text{"ru": "Игрушки", "en": "Toys"}},
 }
 
 func refuse(rule, why string) string { return rule + why }
