@@ -9,6 +9,8 @@ Gemini and agy read the same rules and no skill ships stale.
   tag.
 - `apisurface`: prints a folder's exported Go API, one sorted line per
   declaration; `check` compares two runs.
+- `arabic`: reports Arabic written by hand in a repository's files, by
+  character and by escape; `check` runs it.
 
 ## The agent files
 

@@ -162,32 +162,13 @@ if [ -n "$vendored" ] && grep -qvxF neozp <<<"$vendored"; then
   done < "$work/requires"
 fi
 
-# 7. Arabic written by hand. Packages that npm installed aren't the
-# repository's own text. The escapes are those of Go, JSON, SQL, CSS and HTML.
-arabic='[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{0870}-\x{08FF}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFC}]'
-low='6[0-9a-f]{2}|7[5-7][0-9a-f]|8[7-9a-f][0-9a-f]' # the code points under 1000, without their leading 0
-high='fb[5-9a-f][0-9a-f]|fc[0-9a-f]{2}|fd[0-9a-f]{2}|fe[7-9a-e][0-9a-f]|fef[0-9a-c]'
-escape="(?i:\\\\u(?:0000)?(?:0(?:$low)|$high)|\\\\u\\{0*(?:$low|$high)\\}|&#x0*(?:$low|$high);)|&#1(?:5[4-9][0-9]|53[6-9]|6[0-9]{2}|7[0-8][0-9]|79[01]);"
-git -C "$repo" ls-files -z --cached --others --exclude-standard -- ':!:*node_modules/*' > "$work/files" ||
-  fail "can't list the repository's files, so the check for Arabic can't run"
-if ! (cd "$repo" && REPO_ARABIC="$arabic|$escape" xargs -0 -r perl -CSDA -e '
-  my $re = qr/$ENV{REPO_ARABIC}/;
-  my $found = 0;
-  for my $f (@ARGV) {
-    if ($f =~ $re) { print "::error::the name of $f has Arabic letters\n"; $found = 1 }
-    next if -l $f || !-f $f;
-    open(my $in, "<:raw", $f) or die "check: $f: $!\n";
-    local $/; my $text = <$in>;
-    next if index(substr($text, 0, 8000), "\0") >= 0;
-    utf8::decode($text);
-    my $n = 0;
-    for my $line (split /\n/, $text) {
-      $n++;
-      if ($line =~ $re) { print "::error file=$f,line=${n}::Arabic written by hand; a test makes the text it needs, and people enter the rest in the running app\n"; $found = 1 }
-    }
-  }
-  exit $found;' < "$work/files"); then
-  status=1
+# 7. Arabic written by hand.
+if ! command -v go >/dev/null; then
+  fail "go is not installed, so the check for Arabic can't run"
+elif ! (cd "$here/arabic" && go build -o "$work/arabic" .); then
+  fail "can't build arabic, so the check for Arabic can't run"
+else
+  "$work/arabic" "$repo" || status=1
 fi
 
 # 4-6. The repository's own skill.
