@@ -52,3 +52,15 @@ func uses(id int) *i18n.K {
 	_ = map[string]string{"to": "Cairo", "id": "Seven"}
 	return i18n.Static("Not built yet") // want `"Not built yet" is shown untranslated`
 }
+
+func (r row) String() string { return fmt.Sprintf("row of %s", r.Note) }
+
+func labels(id int) []string {
+	label := fmt.Sprintf("shelf #%d", id)                  // want `"shelf #%d" builds text`
+	out := append([]string{}, fmt.Sprintf("Aisle %d", id)) // want `"Aisle %d" builds text`
+	fmt.Println(fmt.Sprintf("shelf %d is moved", id))
+	if id < 0 {
+		panic(fmt.Sprintf("no shelf %d", id))
+	}
+	return append(out, label, fmt.Sprintf("%s (%d)", label, id), fmt.Sprintf("shelf:%d", id))
+}

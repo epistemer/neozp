@@ -16,7 +16,10 @@
 //     note, help, hint, heading, caption, instructions (-i18ntext.names
 //     changes the list; a longer name counts by its last word, so
 //     DisplayName does). A format given to fmt.Sprintf there counts too;
-//   - words passed to i18n.Static, which shows them untranslated.
+//   - words passed to i18n.Static, which shows them untranslated;
+//   - words in the format of an fmt.Sprintf whose result the module keeps
+//     (fmt.Sprintf("Shelf #%d", id)), outside an Error or String method and
+//     not given to another module's function, such as a log or a panic.
 //
 // A declaration is not reported: the arguments of i18n.Key, errors.Key and
 // access.Permission, and an i18n.Locale's name for itself. Generated files,
@@ -88,8 +91,61 @@ func run(pass *analysis.Pass) (any, error) {
 			continue
 		}
 		ast.Inspect(f, c.visit)
+		c.formats(f)
 	}
 	return nil, nil
+}
+
+// formats reports the sentences fmt.Sprintf builds for the module itself.
+func (c checker) formats(f *ast.File) {
+	for _, d := range f.Decls {
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && (fn.Name.Name == "Error" || fn.Name.Name == "String") {
+			continue // text for developers
+		}
+		var stack []ast.Node
+		ast.Inspect(d, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
+			if call, ok := n.(*ast.CallExpr); ok && c.callee(call) == "fmt.Sprintf" && len(call.Args) > 0 && !c.leaves(stack) {
+				if text, ok := c.words(call.Args[0]); ok {
+					c.report(call.Args[0], text, "builds text")
+				}
+			}
+			stack = append(stack, n)
+			return true
+		})
+	}
+}
+
+// callee is the called function, as path.Name; "" for a value or a builtin.
+func (c checker) callee(call *ast.CallExpr) string {
+	if fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func); ok && fn.Pkg() != nil {
+		return fn.Pkg().Path() + "." + fn.Name()
+	}
+	return ""
+}
+
+// leaves reports whether the expression under stack is an argument of a panic
+// or of another module's function.
+func (c checker) leaves(stack []ast.Node) bool {
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch p := stack[i].(type) {
+		case *ast.ParenExpr, *ast.BinaryExpr:
+		case *ast.CallExpr:
+			switch o := typeutil.Callee(c.pass.TypesInfo, p).(type) {
+			case *types.Builtin:
+				return o.Name() == "panic"
+			case *types.Func:
+				return o.Pkg() != nil && !enums.InModule(o.Pkg().Path(), c.prefix) && c.callee(p) != staticFunc
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func (c checker) visit(n ast.Node) bool {
@@ -127,10 +183,7 @@ func (c checker) visit(n ast.Node) bool {
 }
 
 func (c checker) call(n *ast.CallExpr) bool {
-	name := ""
-	if fn, ok := typeutil.Callee(c.pass.TypesInfo, n).(*types.Func); ok && fn.Pkg() != nil {
-		name = fn.Pkg().Path() + "." + fn.Name()
-	}
+	name := c.callee(n)
 	if declarers[name] {
 		return false
 	}
@@ -256,10 +309,14 @@ func (c checker) constant(e ast.Expr) (string, bool) {
 // words is a constant that reads as words, not as an identifier.
 func (c checker) words(e ast.Expr) (string, bool) {
 	v, ok := c.constant(e)
-	return v, ok && (sentence.MatchString(v) || foreign(v))
+	return v, ok && (sentence.MatchString(verb.ReplaceAllString(v, "%")) || foreign(v))
 }
 
-var sentence = regexp.MustCompile(`^\p{Lu}\p{Ll}|\p{L}[,.;:']* +[%\p{L}]`)
+var (
+	sentence = regexp.MustCompile(`^\p{Lu}\p{Ll}|\p{L}[,.;:']* +[%#(\p{L}]`)
+	// verb is a formatting verb, whose letter is no word's.
+	verb = regexp.MustCompile(`%[-+# 0]*[0-9]*(\.[0-9]*)?[a-zA-Z]`)
+)
 
 // foreign reports whether v has a letter outside the Latin script. Greek is
 // left out: its letters are units and symbols (µ, Δ).
