@@ -10,14 +10,46 @@ an app can switch them on today and remove its old findings over time.
 | `enumlit` | A literal of a declared string type outside a `const` declaration (`state == "actve"`); a plain-string literal equal to a declared value where it is compared, switched on, set as a struct field, assigned or returned (`s == "active"` where `Active` exists, `dir := "sent"` where `Sent` exists). `-enumlit.args` adds arguments. | The constant, and a declared type for the variable |
 | `sqlwords` | A quoted word in SQL text equal to a declared value (`where state = 'active'`) | A query parameter holding the constant, or the database's enum type with models' generated Go type |
 | `declkeys` | A literal equal to the key of an `errors.Key`, `i18n.Key`, `access.Permission`, audit, jobs or files declaration (`k == "errors.shop.gone"`) | The declared value: `errors.Is`, a map keyed by it |
-| `mapkeys` | A literal key of a `map[string]T`, in a composite literal or an index | A declared constant, or a struct in place of the map |
+| `mapkeys` | A literal key of a `map[string]T`, in a composite literal or an index | A struct in place of the map, or a key type with declared constants |
 | `strfields` | A literal compared to, or a case of a switch on, a plain-string field of a struct declared in the module (`in.Kind == "provider_refund"` where `Kind` is a `string`): an enumeration nobody declared yet, which `enumlit` cannot see | A declared type with constants for the field |
+| `plainconsts` | A string constant with no declared type that stands for a value (`const AisleTools = "tools"`): it is set in a field, passed to the module's own functions, compared, switched on, returned or used as a key. It has a name, so it looks declared, and every place that takes it takes any text | A declared type for the constants, and for the field or parameter that takes them |
+| `i18ntext` | Text people read, typed into the code: letters outside the Latin script anywhere, a text under a language code in a map (`Text{"en": "Tools"}`), words given to a string field or parameter named for such text (`reason`, `label`, `suggest`; `-i18ntext.names` changes the list), and words given to `i18n.Static` | `i18n.Key`, or `errors.Key` for a refusal |
 | `idparams` | A literal passed to a string parameter named `action`, `kind`, `purpose`, `scope`, `perm`, `permission`, `state`, `status`, `typ`, `mode`, `role`, `event`, `op` or `operation` of the app's own functions (`-idparams.names` changes the list) | A declared value, and a declared type for the parameter |
+
+`budget` reports every literal the others don't account for and whose place
+doesn't either: one the module passes to itself, sets in its own structs,
+returns, compares or joins to other text. The checks above look for shapes
+someone has seen before; `budget` is for the next one. Its lines in the
+baseline are the literals a person has read and left, so each new one is read
+too. A format, a log line, a query or a header's name, given to a package
+outside the module, is not reported, also in a `[]string` or a `[]byte` that
+package takes.
+
+Some texts another package holds are still the module's own, and reported:
+
+- set in a struct's field of type `any` or of a type parameter
+  (`sql.NamedArg`, `sql.Null`);
+- in a list or map given as `any`, or in a `[]any` or a `map[string]any`;
+- assigned under a key of a map of `any`;
+- given to a type parameter (`slices.Contains`);
+- in a row given to `encoding/csv`: a file's columns are the app's to name.
+
+A text given as `any` by itself, as to `fmt.Println`, is not, nor is one in a
+literal of another package's map type, such as a log line's fields.
+
+Where another check reports the same literal, `budget` doesn't: `neozp-lint`
+leaves it out, with `-only budget` too. `go vet` runs each check by itself, so
+there `budget` repeats what the others report.
+
+A finding is fixed by a declaration with a type, not by giving the string a
+name: that only moves it from one check to `plainconsts`.
 
 An enumeration is a defined string type with constants, in the checked
 package or a package it imports from its own module (the first three path
 elements, such as `github.com/acme/shop`). The empty string, generated
-files and tests are never reported.
+files and `_test.go` files are never reported, under `go vet` either. `plainconsts`, `i18ntext` and `budget` also
+leave out packages that help tests, whose names end in "test". `i18ntext`
+doesn't see text in a templ file, since templ's output is generated.
 
 ## Running it
 
@@ -30,6 +62,8 @@ go run github.com/epistemer/neozp/tools/lint/cmd/neozp-lint@latest -C . -baselin
   does a listed one that is gone, so the file only shrinks.
 - `-write` rewrites the baseline from the current findings. Run it after
   removing findings, and review the diff like code; never add lines by hand.
+- A pull request that takes a newer version of the checks adds its findings to
+  the baseline once. Give each group of them an issue, or they stay.
 - `-only enumlit,sqlwords` runs some of the checks. With `-baseline` it
   judges only those checks' lines; `-write` with `-only` is refused, since it
   would drop the others' lines.

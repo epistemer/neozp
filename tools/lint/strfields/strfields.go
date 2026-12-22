@@ -34,7 +34,7 @@ func run(pass *analysis.Pass) (any, error) {
 	set := enums.Of(pass.Pkg)
 	prefix := enums.ModulePrefix(pass.Pkg.Path())
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -118,7 +118,7 @@ func report(pass *analysis.Pass, set *enums.Set, prefix string, x ast.Expr, lit 
 	// The literal is in the key: a baseline line must not cover a different one
 	// written in its place.
 	key := fmt.Sprintf("%s.%s %s %s", owner, field.Name(), how, lit.Value)
-	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: key,
+	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: key,
 		Message: fmt.Sprintf("%s %s %s; give the field a declared type with constants", owner+"."+field.Name(), how, lit.Value)})
 }
 

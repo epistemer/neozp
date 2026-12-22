@@ -1,10 +1,13 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/epistemer/neozp/tools/lint/budget"
+	"github.com/epistemer/neozp/tools/lint/enumlit"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -80,8 +83,55 @@ func TestValuesFromPackagesNotImported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(findings) != 1 || findings[0].File != "move/move.go" || findings[0].Line != 6 || findings[0].Check != "enumlit" {
+	// "received" is declared nowhere, which only budget can say; "sent" is
+	// enumlit's, and budget doesn't count it a second time.
+	if len(findings) != 2 || findings[0].Line != 4 || findings[0].Check != "budget" ||
+		findings[1].File != "move/move.go" || findings[1].Line != 6 || findings[1].Check != "enumlit" {
 		t.Fatalf("findings = %+v", findings)
+	}
+}
+
+// The shape that got past the checks once: names in constants with no type,
+// and a label typed in once for each language. A key with a % in it, which a
+// diagnostic's address can't hold as it is, must not stop the run.
+func TestNamesThatLookDeclared(t *testing.T) {
+	dir := module(t)
+	if err := os.WriteFile(filepath.Join(dir, "shop.go"), []byte(`package shop
+
+const (
+	AisleTools = "tools"
+	AisleToys  = "toys"
+)
+
+type Text map[string]string
+
+type Aisle struct {
+	Key  string
+	Name Text
+}
+
+var Aisles = []Aisle{
+	{AisleTools, Text{"ar": "العدد", "en": "Tools"}},
+	{AisleToys, Text{"ar": "الألعاب", "en": "Toys"}},
+}
+
+func refuse(rule, why string) string { return rule + why }
+
+var _ = refuse(AisleTools, "a shelf holds %d% of an aisle")
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	findings, err := Lint(dir, Analyzers, []string{"./..."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, f := range findings {
+		got[f.Check]++
+	}
+	want := map[string]int{"plainconsts": 2, "i18ntext": 5, "mapkeys": 4}
+	if !maps.Equal(got, want) {
+		t.Fatalf("findings by check = %v, want %v: %+v", got, want, findings)
 	}
 }
 
@@ -154,5 +204,46 @@ func TestStrFieldsBaselineKeepsTheLiteral(t *testing.T) {
 	write("shop.go", "package shop\n\ntype P struct{ Kind string }\n\nfunc a(p P) bool { return p.Kind == \"sale\" }\n")
 	if code, err := run(dir, base, false, "", []string{"./..."}); err != nil || code != 1 {
 		t.Errorf("another literal under the old line: %d %v, want 1", code, err)
+	}
+}
+
+// Asked for alone, budget still leaves out what the other checks report, also
+// where one of them reports the whole text and budget a piece of it.
+func TestOnlyBudgetLeavesOutWhatOthersReport(t *testing.T) {
+	dir := module(t)
+	if err := os.WriteFile(filepath.Join(dir, "shop.go"), []byte(`package shop
+
+type State string
+
+const Open State = "open"
+
+type Aisle struct{ Suggest, Key string }
+
+func IsOpen(s string) bool { return s == "open" }
+
+var _ = Aisle{Suggest: "Hand " + "tools"}
+var _ = Aisle{Suggest: ("Toys and games"), Key: "toys"}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		only []*analysis.Analyzer
+		want map[string]int
+	}{
+		{Analyzers, map[string]int{"enumlit": 1, "i18ntext": 2, "budget": 1}},
+		{[]*analysis.Analyzer{budget.Analyzer}, map[string]int{"budget": 1}},
+		{[]*analysis.Analyzer{budget.Analyzer, enumlit.Analyzer}, map[string]int{"budget": 1, "enumlit": 1}},
+	} {
+		findings, err := Lint(dir, c.only, []string{"./..."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]int{}
+		for _, f := range findings {
+			got[f.Check]++
+		}
+		if !maps.Equal(got, c.want) {
+			t.Errorf("findings by check = %v, want %v: %+v", got, c.want, findings)
+		}
 	}
 }
