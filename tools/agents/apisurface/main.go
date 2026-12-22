@@ -4,6 +4,11 @@
 // tell whether a change touched the API by comparing two runs.
 //
 //	apisurface DIR
+//	apisurface -unknown SKILL.md [-ignore FILE] DIR
+//
+// With -unknown it prints, one a line, each pkg.Name and Type.Name the skill
+// names that the packages under DIR don't declare (see Unknown), and exits 1
+// when there is any.
 //
 // It reads source only (no build, no module download). It skips internal,
 // testdata, vendor, examples, spikes and hidden folders, test files, main
@@ -32,11 +37,15 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: apisurface DIR")
+	args := os.Args[1:]
+	if len(args) >= 3 && args[0] == "-unknown" {
+		os.Exit(unknownMain(args[1:]))
+	}
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: apisurface DIR\n       apisurface -unknown SKILL.md [-ignore FILE] DIR")
 		os.Exit(2)
 	}
-	lines, err := Surface(os.Args[1])
+	lines, err := Surface(args[0])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "apisurface:", err)
 		os.Exit(1)
@@ -49,8 +58,39 @@ func main() {
 // Surface returns the exported declarations of the packages under root.
 func Surface(root string) ([]string, error) {
 	var out []string
+	err := walk(root, func(fset *token.FileSet, path, rel string, f *ast.File) {
+		prefix := rel + " package " + f.Name.Name
+		c := buildConstraint(f)
+		if fc := fileConstraint(filepath.Base(path)); fc != "" {
+			if c == "" || c == fc {
+				c = fc
+			} else {
+				c = fc + " && (" + c + ")"
+			}
+		}
+		if c != "" {
+			prefix += " [" + c + "]"
+		}
+		prefix += ": "
+		for _, decl := range f.Decls {
+			for _, l := range declLines(fset, decl) {
+				out = append(out, prefix+l)
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(out)
+	return dedupe(out), nil
+}
+
+// walk calls fn for each Go file under root that is part of the API: not a
+// test, not in a skipped folder, not package main, not never built. rel is
+// the file's folder relative to root, with slashes.
+func walk(root string, fn func(fset *token.FileSet, path, rel string, f *ast.File)) error {
 	fset := token.NewFileSet()
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -74,31 +114,9 @@ func Surface(root string) ([]string, error) {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, filepath.Dir(path))
-		prefix := filepath.ToSlash(rel) + " package " + f.Name.Name
-		c := buildConstraint(f)
-		if fc := fileConstraint(name); fc != "" {
-			if c == "" || c == fc {
-				c = fc
-			} else {
-				c = fc + " && (" + c + ")"
-			}
-		}
-		if c != "" {
-			prefix += " [" + c + "]"
-		}
-		prefix += ": "
-		for _, decl := range f.Decls {
-			for _, l := range declLines(fset, decl) {
-				out = append(out, prefix+l)
-			}
-		}
+		fn(fset, path, filepath.ToSlash(rel), f)
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	sort.Strings(out)
-	return dedupe(out), nil
 }
 
 func buildConstraint(f *ast.File) string {

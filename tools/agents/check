@@ -15,6 +15,16 @@
 #   3. In an app (a repository that vendors package skills), each neozp
 #      module in a go.mod is covered by the vendored skill of its package,
 #      written for that version or a later one.
+#   7. The repository's own skill names only API its packages declare:
+#      every pkg.Name (pkg one of the repository's package names) and
+#      Type.Name (Type one of its types) in the skill's text must exist
+#      (apisurface -unknown). Names that aren't this repository's API, such
+#      as an app's own package of the same name or a name kept for an older
+#      release, go in .claude/skills/NAMES-IGNORE, one a line with a reason
+#      after "#"; "pkg.*" ignores a whole qualifier.
+#   8. No SKILL.md lies outside .claude/skills and .agents/skills unless
+#      .claude/skills/COPIES lists it, and each listed copy matches
+#      .claude/skills/<its folder's name>/SKILL.md.
 # With -base REF (a pull request's base), for the repository's own skill:
 #   4. If the exported Go API changed since REF, the skill changed too.
 #   5. If CHANGELOG.md gained a release, the skill's tag line names it.
@@ -34,7 +44,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -base) base="${2:?-base needs a ref}"; shift 2 ;;
     -release) release="${2:?-release needs a tag}"; shift 2 ;;
-    -h|-help|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|-help|--help) sed -n '2,39p' "$0"; exit 0 ;;
     --) shift; break ;;
     -*) echo "check: unknown flag $1" >&2; exit 2 ;;
     *) break ;;
@@ -157,7 +167,27 @@ if [ -n "$vendored" ] && grep -qvxF neozp <<<"$vendored"; then
   done < "$work/requires"
 fi
 
-# 4-6. The repository's own skill.
+# 8. Stray copies of a skill.
+copies=""
+[ -f "$repo/.claude/skills/COPIES" ] && copies=$(awk '!/^#/ && NF {print $1}' "$repo/.claude/skills/COPIES")
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  case "$f" in .claude/skills/*|.agents/skills/*) continue ;; esac
+  if ! has "$f" "$copies"; then
+    fail "$f is a skill outside .claude/skills and .agents/skills; remove it, or list it in .claude/skills/COPIES if it must stay a copy"
+  fi
+done < <(git -C "$repo" ls-files -- '*SKILL.md' 'SKILL.md')
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  n=$(basename "$(dirname "$f")")
+  if [ ! -f "$repo/$f" ]; then
+    fail ".claude/skills/COPIES lists $f, which doesn't exist"
+  elif ! cmp -s "$repo/.claude/skills/$n/SKILL.md" "$repo/$f"; then
+    fail "$f differs from .claude/skills/$n/SKILL.md; copy it over"
+  fi
+done <<<"$copies"
+
+# 4-7. The repository's own skill.
 pkgs=()
 for n in "${own[@]+"${own[@]}"}"; do
   [ "$n" = neozp ] || pkgs+=("$n")
@@ -171,10 +201,23 @@ if [ ${#pkgs[@]} = 0 ]; then
   [ -z "$base" ] || note "no package skill of its own: the API check doesn't apply"
 fi
 
+aps="" # apisurface, built once when a check needs it
+build_aps() {
+  [ -n "$aps" ] && return 0
+  if ! command -v go >/dev/null; then
+    fail "go is not installed, so the API checks can't run"; return 1
+  elif ! (cd "$here/apisurface" && go build -o "$work/apisurface" .); then
+    fail "can't build apisurface, so the API checks can't run"; return 1
+  fi
+  aps="$work/apisurface"
+}
+hasgo=""
+[ -n "$(find "$repo" -name go.mod -not -path '*/.git/*' -print -quit)" ] && hasgo=1
+
 surface() { # surface REV OUT: the exported API at REV
   local dir="$work/tree-$RANDOM"
   git -C "$repo" worktree add -q --detach "$dir" "$1" 2>"$work/err" || { cat "$work/err"; return 1; }
-  "$work/apisurface" "$dir" > "$2" 2>"$work/err"
+  "$aps" "$dir" > "$2" 2>"$work/err"
   local rc=$?
   git -C "$repo" worktree remove --force "$dir" 2>/dev/null
   [ $rc = 0 ] || { cat "$work/err"; return 1; }
@@ -190,17 +233,26 @@ for n in "${pkgs[@]+"${pkgs[@]}"}"; do
       fail "tag $release: $n's skill isn't written for it; update the skill (and its tag line) before tagging"
   fi
 
+  if [ -n "$hasgo" ] && build_aps; then
+    ignore=()
+    [ -f "$repo/.claude/skills/NAMES-IGNORE" ] && ignore=(-ignore "$repo/.claude/skills/NAMES-IGNORE")
+    "$aps" -unknown "$skill" "${ignore[@]+"${ignore[@]}"}" "$repo" > "$work/unknown" 2>"$work/err"
+    case $? in
+      0) ;;
+      1) fail "$n's skill names API its packages don't declare: $(paste -sd ' ' "$work/unknown"); fix the skill, or list a name that isn't this repository's API in .claude/skills/NAMES-IGNORE" ;;
+      *) cat "$work/err"; fail "can't check the names $n's skill uses" ;;
+    esac
+  fi
+
   [ -n "$base" ] || continue
   if ! mb=$(git -C "$repo" merge-base "$base" HEAD); then fail "no merge base with $base"; continue; fi
   git -C "$repo" diff --name-only "$mb" HEAD > "$work/changed" || { fail "can't diff against $base"; continue; }
   skill_changed=0
   grep -q "^\.claude/skills/$n/" "$work/changed" && skill_changed=1
 
-  if [ -n "$(find "$repo" -name go.mod -not -path '*/.git/*' -print -quit)" ]; then
-    if ! command -v go >/dev/null; then
-      fail "go is not installed, so the API check can't run"
-    elif ! (cd "$here/apisurface" && go build -o "$work/apisurface" .); then
-      fail "can't build apisurface, so the API check can't run"
+  if [ -n "$hasgo" ]; then
+    if ! build_aps; then
+      :
     elif ! surface "$mb" "$work/old" || ! surface HEAD "$work/new"; then
       fail "can't read the exported API at $mb or HEAD, so the API check can't run"
     else

@@ -119,7 +119,11 @@ Each package skill names the other skills it needs.
   listing the git tags it describes. neozp's `tools/agents/check` fails a
   pull request that changes the exported API without changing the skill,
   and a release whose tag the line doesn't name; in an app it fails when
-  go.mod requires a newer version than the vendored skill describes.
+  go.mod requires a newer version than the vendored skill describes. It
+  also fails when the skill names a `pkg.Name` or `Type.Name` of the
+  package that the code doesn't declare (write real names, never shorthand;
+  list an app's own names in `.claude/skills/NAMES-IGNORE`), and on a stray
+  `SKILL.md` outside `.claude/skills` and `.agents/skills`.
 - Rules for every model live in `AGENTS.md` and the vendored
   `.agents/rules/neozp.md` (epistemer's standing decisions, with dates);
   `CLAUDE.md` and `GEMINI.md` only import `AGENTS.md`.

@@ -4,11 +4,18 @@ Keeps every neozp repository's agent files and skills in step, so Claude,
 Gemini and agy read the same rules and no skill ships stale.
 
 - `check`: run in CI by every neozp package and app (see its header for the
-  six checks). Locally: `../neozp/tools/agents/check` from a checkout,
+  eight checks). It also reads the skill's text: every `pkg.Name` and
+  `Type.Name` that names this repository's packages or types must exist in
+  the code, and no stray `SKILL.md` may sit outside `.claude/skills` and
+  `.agents/skills` (list a copy that must stay, such as a plugin's, in
+  `.claude/skills/COPIES`; list names that aren't this repository's API,
+  such as an app's generated package, in `.claude/skills/NAMES-IGNORE`). Locally: `../neozp/tools/agents/check` from a checkout,
   `-base origin/main` to check a branch, `-release vX.Y.Z` before pushing a
   tag.
 - `apisurface`: prints a folder's exported Go API, one sorted line per
-  declaration; `check` compares two runs.
+  declaration; `check` compares two runs. `apisurface -unknown SKILL.md
+  [-ignore FILE] DIR` prints the names a skill uses that DIR doesn't
+  declare.
 
 ## The agent files
 
