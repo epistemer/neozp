@@ -14,7 +14,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
@@ -57,10 +56,10 @@ func search(dir string) ([]string, error) {
 	}
 	var found []string
 	for path := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if path == "" || slices.Contains(strings.Split(path, "/"), "node_modules") {
+		if path == "" || strings.Contains("/"+path, "/node_modules/") {
 			continue
 		}
-		if in := arabicIn(path); len(in) > 0 {
+		if in := arabicIn("", path); len(in) > 0 {
 			found = append(found, fmt.Sprintf("::error::the name of %s: %s: %s", strconv.QuoteToASCII(path), advice, strings.Join(in, " ")))
 		}
 		full := filepath.Join(dir, filepath.FromSlash(path))
@@ -69,9 +68,7 @@ func search(dir string) ([]string, error) {
 			continue
 		case err != nil:
 			return nil, err
-		case info.IsDir(): // a submodule
-			continue
-		case info.Mode()&fs.ModeSymlink != 0:
+		case !info.Mode().IsRegular(): // a submodule, a link, a socket
 			continue
 		}
 		b, err := os.ReadFile(full)
@@ -81,7 +78,7 @@ func search(dir string) ([]string, error) {
 		n := 0
 		for line := range strings.Lines(text(b)) {
 			n++
-			if in := arabicIn(line); len(in) > 0 {
+			if in := arabicIn(path, line); len(in) > 0 {
 				found = append(found, fmt.Sprintf("::error file=%s,line=%d::%s: %s", path, n, advice, strings.Join(in, " ")))
 			}
 		}
@@ -89,10 +86,20 @@ func search(dir string) ([]string, error) {
 	return found, nil
 }
 
-// text is what a file says: UTF-16 when it begins with that byte-order mark,
-// and UTF-8 otherwise, whose wrong bytes spoil only themselves. A file with a
-// zero byte is not text.
+// text is what a file says: UTF-32 or UTF-16 when it begins with that
+// byte-order mark, and UTF-8 otherwise, whose wrong bytes spoil only
+// themselves. A file with a zero byte is not text.
 func text(b []byte) string {
+	// UTF-32 first: one of its marks begins with one of UTF-16's.
+	for mark, order := range map[string]binary.ByteOrder{"\xff\xfe\x00\x00": binary.LittleEndian, "\x00\x00\xfe\xff": binary.BigEndian} {
+		if rest, ok := bytes.CutPrefix(b, []byte(mark)); ok {
+			runes := make([]rune, len(rest)/4)
+			for i := range runes {
+				runes[i] = rune(order.Uint32(rest[4*i:]))
+			}
+			return string(runes)
+		}
+	}
 	for mark, order := range map[string]binary.ByteOrder{"\xff\xfe": binary.LittleEndian, "\xfe\xff": binary.BigEndian} {
 		if rest, ok := bytes.CutPrefix(b, []byte(mark)); ok {
 			units := make([]uint16, len(rest)/2)
@@ -108,9 +115,9 @@ func text(b []byte) string {
 	return string(b)
 }
 
-// arabicIn lists the Arabic characters of a text, each by its number, and the
-// escapes that stand for one.
-func arabicIn(s string) []string {
+// arabicIn lists the Arabic characters of a text, a line of the file at path,
+// each by its number, and the escapes that stand for one.
+func arabicIn(path, s string) []string {
 	var out []string
 	for _, r := range s {
 		if isArabic(r) {
@@ -122,8 +129,30 @@ func arabicIn(s string) []string {
 			out = append(out, e)
 		}
 	}
+	sql := sqlEscapes.MatchString(s)
+	if !sql && !styles.MatchString(path) && !strings.Contains(s, "content:") {
+		return out
+	}
+	for _, e := range bare.FindAllString(s, -1) {
+		digits := e[1:]
+		if sql { // four digits each time; what follows them is text
+			digits = digits[:min(len(digits), 4)]
+		}
+		if isArabic(number(digits, 16)) {
+			out = append(out, e)
+		}
+	}
 	return out
 }
+
+// bare is a character by its number alone, as a style sheet writes it, in up
+// to six digits, and SQL's U&” in four. Elsewhere the same text is a byte in
+// octal, or a form feed and a word, so only these places are read for it.
+var (
+	bare       = regexp.MustCompile(`\\[0-9a-fA-F]{3,6}`)
+	styles     = regexp.MustCompile(`\.(css|scss|sass|less|html?|svg|templ)$`)
+	sqlEscapes = regexp.MustCompile(`(?i)\bu&['"]`)
+)
 
 // isArabic reports whether r belongs to the Arabic script, or to a block that
 // Unicode sets aside for it: the script leaves out the marks and digits it
@@ -148,17 +177,13 @@ var blocks = &unicode.RangeTable{
 }
 
 // escaped finds what may stand for a character: runs of \u, \U, \x and octal
-// bytes as Go, JSON and SQL write them; the bare numbers of SQL's U&” and of
-// a style sheet; a character by its number as HTML does; and a run of %XX, as
-// addresses do. A bare number that begins with a letter is left out, since \f
-// is a form feed in most languages: a style sheet's \fb50 passes.
+// bytes as Go, JSON and SQL write them; a character by its number as HTML
+// does; and a run of %XX, as addresses do.
 var escaped = regexp.MustCompile(strings.Join([]string{
-	`(?:\\u[0-9a-fA-F]{4}|\\[ux]\{[0-9a-fA-F]{1,8}\}|\\U[0-9a-fA-F]{8}|\\\+[0-9a-fA-F]{6})+`,
+	`(?:\\u[0-9a-fA-F]{4}|\\[ux]\{0*[0-9a-fA-F]{1,8}\}|\\U[0-9a-fA-F]{8}|\\\+[0-9a-fA-F]{6})+`,
 	`(?:\\x[0-9a-fA-F]{2})+`,
-	`\\[0-9][0-9a-fA-F]{3,5}`, // before octal, which would take its first three
 	`(?:\\[0-3][0-7]{2})+`,
-	`\\[0-9][0-9a-fA-F]{2}`,
-	`&#(?:[xX][0-9a-fA-F]{1,8}|[0-9]{1,9});`,
+	`&#(?:[xX]0*[0-9a-fA-F]{1,8}|0*[0-9]{1,9});`,
 	`(?:%[0-9a-fA-F]{2})+`,
 }, "|"))
 
@@ -189,22 +214,8 @@ func unescape(e string) string {
 	case strings.HasPrefix(low, `\x`):
 		return octets(low[2:], `\x`, 16)
 	}
-	if octal.MatchString(e) {
-		if s := octets(e[1:], `\`, 8); strings.ContainsFunc(s, isArabic) {
-			return s
-		}
-	}
-	// A style sheet's number has up to six digits and ends where they do; text
-	// that looks like more of them may follow SQL's four.
-	digits := e[1:]
-	out := []rune{number(digits, 16)}
-	if len(digits) > 4 {
-		out = append(out, number(digits[:4], 16))
-	}
-	return string(out)
+	return octets(e[1:], `\`, 8)
 }
-
-var octal = regexp.MustCompile(`^(?:\\[0-3][0-7]{2})+$`)
 
 func number(digits string, base int) rune {
 	n, err := strconv.ParseUint(digits, base, 32)

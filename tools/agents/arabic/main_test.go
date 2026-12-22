@@ -40,10 +40,11 @@ func TestForms(t *testing.T) {
 		"SQL":                 fmt.Sprintf(`U&'\%04X'`, letter),
 		"SQL, six digits":     fmt.Sprintf(`U&'\+%06X'`, letter),
 		"SQL, then text":      fmt.Sprintf(`U&'\%04Xab'`, letter),
-		"CSS":                 fmt.Sprintf(`"\%x "`, letter),
-		"CSS, six digits":     fmt.Sprintf(`"\%06x"`, letter),
+		"CSS in Go":           fmt.Sprintf(`content: "\%x "`, letter),
+		`\u{}, padded`:        fmt.Sprintf(`\u{%012x}`, letter),
+		"hex, padded":         fmt.Sprintf(`&#x%012x;`, letter),
 		"decimal":             fmt.Sprintf(`&#%d;`, letter),
-		"decimal, padded":     fmt.Sprintf(`&#0%d;`, letter),
+		"decimal, padded":     fmt.Sprintf(`&#%012d;`, letter),
 		"decimal, a form":     fmt.Sprintf(`&#%d;`, blocks.R16[3].Lo),
 		"hex":                 fmt.Sprintf(`&#x%x;`, letter),
 		"address":             url.QueryEscape(string(letter)),
@@ -55,15 +56,32 @@ func TestForms(t *testing.T) {
 	}
 	forms[`\x`], forms["octal"] = x.String(), o.String()
 	for name, s := range forms {
-		if len(arabicIn("a "+s+" b")) == 0 {
+		if len(arabicIn("a.go", "a "+s+" b")) == 0 {
 			t.Errorf("%s isn't found: %q", name, s)
 		}
 	}
 	for _, s := range []string{
 		"plain", `\u00e9`, "\u00e9", "50%", "&#39;", "&#1500;", `\x00\x01`, "0x0654", `\d{3}`, "commit 0628ab",
 		`\u6280`, `\u0060`, `\ufeff`, "\ufeff", `\033[0m`, `\fbac`, "100%25",
+		`\0600`, `\062a`, `\075f`, `\000600`,
 	} {
-		if found := arabicIn(s); len(found) > 0 {
+		if found := arabicIn("a.go", s); len(found) > 0 {
+			t.Errorf("%q is taken for Arabic: %q", s, found)
+		}
+	}
+}
+
+// A style sheet's bare number is read whole, in up to six digits.
+func TestStyles(t *testing.T) {
+	for _, form := range []string{`"\%x "`, `"\%04x"`, `"\%06x"`} {
+		for _, r := range []rune{letter, rune(blocks.R16[3].Lo)} {
+			if s := fmt.Sprintf(form, r); len(arabicIn("web/a.css", s)) == 0 {
+				t.Errorf("%s isn't found", s)
+			}
+		}
+	}
+	for _, s := range []string{`\06270`, `\25b6`, `\00a0`} {
+		if found := arabicIn("web/a.css", s); len(found) > 0 {
 			t.Errorf("%q is taken for Arabic: %q", s, found)
 		}
 	}
@@ -83,12 +101,22 @@ func TestSearch(t *testing.T) {
 		}
 		return string(b)
 	}
+	wider := func(order binary.AppendByteOrder, mark string) string {
+		b := []byte(mark)
+		for _, r := range "a line\n" + string(letter) {
+			b = order.AppendUint32(b, uint32(r))
+		}
+		return string(b)
+	}
 	bad := map[string]string{
 		"plain.md":                           "one\ntwo " + string(letter) + "\n",
 		"-v":                                 string(letter),
 		"latin1.txt":                         "caf\xe9\n" + string(letter) + "\n",
 		"little.txt":                         wide(binary.LittleEndian, "\xff\xfe"),
 		"big.txt":                            wide(binary.BigEndian, "\xfe\xff"),
+		"little32.txt":                       wider(binary.LittleEndian, "\xff\xfe\x00\x00"),
+		"big32.txt":                          wider(binary.BigEndian, "\x00\x00\xfe\xff"),
+		"docs/node_modules":                  string(letter),
 		"my_node_modules/a.txt":              string(letter),
 		"a folder/" + string(letter) + ".md": "nothing",
 	}
