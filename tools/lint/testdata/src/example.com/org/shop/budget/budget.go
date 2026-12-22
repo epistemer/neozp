@@ -2,8 +2,10 @@ package budget
 
 import (
 	"crypto/tls"
+	"database/sql"
 	"encoding/csv"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -48,7 +50,7 @@ func uses(s Shelf, q url.Values) (string, error) {
 
 // Another module's type or function asks for the []string, the []byte or the
 // field the text stands in.
-func given(w io.Writer, req *http.Request) {
+func given(w io.Writer, req *http.Request, db *sql.DB) {
 	_ = http.Header{"Accept": {"application/json"}}
 	_ = http.Header(map[string][]string{"Accept": {"application/json"}})
 	_ = &tls.Config{NextProtos: []string{"h2"}}
@@ -57,6 +59,8 @@ func given(w io.Writer, req *http.Request) {
 	_, _ = w.Write([]byte("ok"))
 	req.Method = "POST"
 	req.Header["Accept"] = []string{"text/html"}
+	_, _ = (*sql.DB).Exec(db, string("select 1"))
+	_ = sql.Null[string]{V: "ok", Valid: true}
 	http.DefaultClient.Transport.(*http.Transport).TLSClientConfig.ServerName = "shop.example"
 }
 
@@ -77,6 +81,19 @@ func own(w io.Writer, b *buffer, s Shelf) {
 	_ = csv.NewWriter(w).Write([]string{"shelf"})                      // want `"shelf" is an element`
 	b.put([]byte("ok"))                                                // want `"ok" is converted`
 	s.Aisle = "tools"                                                  // want `"tools" is assigned`
+	_ = strings.Join(([]string{"aisle:", s.Aisle}), "")                // want `"aisle:" builds a key`
+	_ = strings.Join([]string([]string{"shelf:", s.Aisle}), "")        // want `"shelf:" builds a key`
 	Shelf.Put(s, "tools", "x")                                         // want `"tools" is passed as aisle to Put` `"x" is passed as notes to Put`
 	_ = []*Shelf{{Aisle: "toys"}}                                      // want `"toys" is set as Aisle`
+}
+
+// What another module takes as any, or as a type parameter's type, is the
+// module's own value too.
+func open(enc *xml.Encoder, n *sql.Null[string], a *sql.NamedArg) {
+	_ = (*xml.Encoder).EncodeElement(enc, []string{"hush"}, xml.StartElement{}) // want `"hush" is an element`
+	n.V = "shelved"                                                             // want `"shelved" is assigned`
+	a.Name = "state"
+	a.Value = []string{"open"}                               // want `"open" is an element`
+	_ = sql.NamedArg{Name: "state", Value: []string{"shut"}} // want `"shut" is an element`
+	_ = sql.Null[[]string]{[]string{"moved"}, true}          // want `"moved" is an element`
 }

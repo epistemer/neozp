@@ -48,8 +48,9 @@ var Analyzer = &analysis.Analyzer{
 var (
 	word = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*([_.:-][A-Za-z0-9]+)*$`)
 	// unused is what a constant its package doesn't use must read as: a word
-	// with one capital may be a header's name, there for others to pass on.
-	unused = regexp.MustCompile(`^([a-z][a-z0-9]*([_.:-][a-z0-9]+)*|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*)$`)
+	// with one capital, or parts joined by hyphens, may be a header's name,
+	// there for others to pass on. "OrderPaid" is not one.
+	unused = regexp.MustCompile(`^([a-z][a-z0-9]*([_.:-][a-z0-9]+)*|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*|([A-Z][a-z0-9]+|[a-z][a-z0-9]*)[A-Z][A-Za-z0-9]*)$`)
 )
 
 // use is what a package does with a constant.
@@ -183,7 +184,7 @@ func argument(pass *analysis.Pass, prefix string, call *ast.CallExpr, e ast.Expr
 		}
 		v := sig.Params().At(min(k, sig.Params().Len()-1))
 		if v.Pkg() == nil || !enums.InModule(v.Pkg().Path(), prefix) {
-			if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); ok && place.Generic(fn, call, e) {
+			if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); ok && place.Generic(pass, fn, call, e) {
 				return value
 			}
 			return neutral

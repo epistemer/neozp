@@ -2,6 +2,8 @@ package plainconsts
 
 import (
 	"crypto/tls"
+	"database/sql"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -82,7 +84,9 @@ const (
 	StatusActive = "ACTIVE"      // want `StatusActive \("ACTIVE"\) has no declared type`
 	KindCard     = "CREDIT_CARD" // want `KindCard \("CREDIT_CARD"\) has no declared type`
 	RoleBuyer    = "Buyer"       // want `RoleBuyer \("Buyer"\) has no declared type`
-	ShelfHeader  = "X-Shelf"     // not used here: others may pass it on as a header
+	EventMoved   = "ShelfMoved"  // want `EventMoved \("ShelfMoved"\) has no declared type`
+	AcceptHeader = "Accept"
+	ShelfHeader  = "X-Shelf" // not used here: others may pass it on as a header
 )
 
 type Order struct{ Status, Role string }
@@ -95,9 +99,12 @@ const (
 	payload  = "ok"
 	host     = "shop.example"
 	method   = "POST"
-	bytes    = "held"  // want `bytes \("held"\) has no declared type`
-	listed   = "shut"  // want `listed \("shut"\) has no declared type`
-	sought   = "open"  // want `sought \("open"\) has no declared type`
+	bytes    = "held" // want `bytes \("held"\) has no declared type`
+	listed   = "shut" // want `listed \("shut"\) has no declared type`
+	sought   = "open" // want `sought \("open"\) has no declared type`
+	hushed   = "hush" // want `hushed \("hush"\) has no declared type`
+	shelved  = "late" // want `shelved \("late"\) has no declared type`
+	query1   = "count"
 	stored   = "moved" // want `stored \("moved"\) has no declared type`
 )
 
@@ -113,4 +120,10 @@ func given(w io.Writer, req *http.Request, cfg *tls.Config, s *Shelf) {
 	_ = slices.Contains([]string{listed}, s.Aisle)
 	_ = slices.Index([]string{}, sought)
 	s.Aisle = stored
+}
+
+func open(enc *xml.Encoder, n *sql.Null[string], db *sql.DB) {
+	_ = (*xml.Encoder).EncodeElement(enc, []string{hushed}, xml.StartElement{})
+	n.V = shelved
+	_, _ = (*sql.DB).Exec(db, string(query1))
 }

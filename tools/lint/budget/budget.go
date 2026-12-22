@@ -176,7 +176,7 @@ func argument(pass *analysis.Pass, prefix, text string, call *ast.CallExpr, e as
 		if key.MatchString(text) && builds(pass, []ast.Node{call}) {
 			return "builds a key"
 		}
-		if places.Generic(fn, call, e) {
+		if places.Generic(pass, fn, call, e) {
 			return "is passed to " + fn.Name()
 		}
 		return ""
@@ -218,16 +218,21 @@ func held(pass *analysis.Pass, prefix, text string, stack []ast.Node, e ast.Expr
 	return "is an element"
 }
 
-// builds reports whether the innermost node of stack calls a function that
-// puts text together.
+// builds reports whether the innermost node of stack, past parentheses and
+// conversions such as []string(...), calls a function that puts text together.
 func builds(pass *analysis.Pass, stack []ast.Node) bool {
-	if len(stack) == 0 {
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch p := stack[i].(type) {
+		case *ast.ParenExpr:
+			continue
+		case *ast.CallExpr:
+			if tv := pass.TypesInfo.Types[p.Fun]; tv.IsType() && places.Unnamed(tv.Type) {
+				continue
+			}
+			fn, ok := typeutil.Callee(pass.TypesInfo, p).(*types.Func)
+			return ok && fn.Pkg() != nil && builders[fn.Pkg().Path()+"."+fn.Name()]
+		}
 		return false
 	}
-	call, ok := stack[len(stack)-1].(*ast.CallExpr)
-	if !ok {
-		return false
-	}
-	fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
-	return ok && fn.Pkg() != nil && builders[fn.Pkg().Path()+"."+fn.Name()]
+	return false
 }
