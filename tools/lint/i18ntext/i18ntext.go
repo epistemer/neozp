@@ -19,7 +19,8 @@
 //   - words passed to i18n.Static, which shows them untranslated;
 //   - words in the format of an fmt.Sprintf whose result the module keeps
 //     (fmt.Sprintf("Shelf #%d", id)), outside an Error or String method and
-//     not given to another module's function, such as a log or a panic.
+//     not given to another module's function, such as a log or a panic. SQL
+//     that builds its placeholders (= $%d) is not such words.
 //
 // A declaration is not reported: the arguments of i18n.Key, errors.Key and
 // access.Permission, and an i18n.Locale's name for itself. Generated files,
@@ -109,7 +110,7 @@ func (c checker) formats(f *ast.File) {
 				return true
 			}
 			if call, ok := n.(*ast.CallExpr); ok && c.callee(call) == "fmt.Sprintf" && len(call.Args) > 0 && !c.leaves(stack) {
-				if text, ok := c.words(call.Args[0]); ok {
+				if text, ok := c.words(call.Args[0]); ok && !placeholder.MatchString(text) {
 					c.report(call.Args[0], text, "builds text")
 				}
 			}
@@ -316,6 +317,8 @@ var (
 	sentence = regexp.MustCompile(`^\p{Lu}\p{Ll}|\p{L}[,.;:']* +[%#(\p{L}]`)
 	// verb is a formatting verb, whose letter is no word's.
 	verb = regexp.MustCompile(`%[-+# 0]*[0-9]*(\.[0-9]*)?[a-zA-Z]`)
+	// placeholder is a numbered placeholder being built into SQL.
+	placeholder = regexp.MustCompile(`[=<>(]\s*\$%d`)
 )
 
 // foreign reports whether v has a letter outside the Latin script. Greek is

@@ -58,6 +58,8 @@ func (r row) String() string { return fmt.Sprintf("row of %s", r.Note) }
 func labels(id int) []string {
 	label := fmt.Sprintf("shelf #%d", id)                  // want `"shelf #%d" builds text`
 	out := append([]string{}, fmt.Sprintf("Aisle %d", id)) // want `"Aisle %d" builds text`
+	out = append(out, fmt.Sprintf("a.shelf = $%d and b.state in ('open', $%d)", id, id))
+	out = append(out, fmt.Sprintf("it costs $%d to send", id)) // want `"it costs \$%d to send" builds text`
 	fmt.Println(fmt.Sprintf("shelf %d is moved", id))
 	if id < 0 {
 		panic(fmt.Sprintf("no shelf %d", id))
