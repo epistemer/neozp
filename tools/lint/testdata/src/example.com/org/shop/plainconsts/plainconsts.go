@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"example.net/other/ext"
 )
 
 // The shape this check exists for: names for a shop's aisles, in constants
@@ -105,6 +107,10 @@ const (
 	hushed   = "hush" // want `hushed \("hush"\) has no declared type`
 	shelved  = "late" // want `shelved \("late"\) has no declared type`
 	query1   = "count"
+	inField  = "shut" // want `inField \("shut"\) has no declared type`
+	inPlace  = "open" // want `inPlace \("open"\) has no declared type`
+	inList   = "wide" // want `inList \("wide"\) has no declared type`
+	argName  = "state"
 	stored   = "moved" // want `stored \("moved"\) has no declared type`
 )
 
@@ -125,5 +131,8 @@ func given(w io.Writer, req *http.Request, cfg *tls.Config, s *Shelf) {
 func open(enc *xml.Encoder, n *sql.Null[string], db *sql.DB) {
 	_ = (*xml.Encoder).EncodeElement(enc, []string{hushed}, xml.StartElement{})
 	n.V = shelved
+	_ = sql.NamedArg{Name: argName, Value: inField}
+	_ = sql.Null[string]{inPlace, true}
+	_ = ext.Entry{Values: []any{inList}}
 	_, _ = (*sql.DB).Exec(db, string(query1))
 }

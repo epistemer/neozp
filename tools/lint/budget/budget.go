@@ -195,15 +195,16 @@ func argument(pass *analysis.Pass, prefix, text string, call *ast.CallExpr, e as
 }
 
 func held(pass *analysis.Pass, prefix, text string, stack []ast.Node, e ast.Expr) string {
-	field := ""
+	field, elem := "", e
 	for i := len(stack) - 1; i >= 0; i-- {
 		switch p := stack[i].(type) {
 		case *ast.KeyValueExpr:
 			if id, ok := p.Key.(*ast.Ident); ok && p.Value == e {
 				field = id.Name
 			}
+			elem = p
 		case *ast.CompositeLit:
-			if places.Held(pass, prefix, p, stack[:i]) {
+			if places.Held(pass, prefix, p, elem, stack[:i]) {
 				if key.MatchString(text) && builds(pass, stack[:i]) {
 					return "builds a key"
 				}

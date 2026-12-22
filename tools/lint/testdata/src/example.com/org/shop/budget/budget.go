@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"example.net/other/ext"
 )
 
 type Kind string
@@ -60,7 +62,8 @@ func given(w io.Writer, req *http.Request, db *sql.DB) {
 	req.Method = "POST"
 	req.Header["Accept"] = []string{"text/html"}
 	_, _ = (*sql.DB).Exec(db, string("select 1"))
-	_ = sql.Null[string]{V: "ok", Valid: true}
+	_ = http.Header.Get(map[string][]string{"Accept": {"application/json"}}, "Accept")
+	_ = ext.Entry{Name: "tools"}
 	http.DefaultClient.Transport.(*http.Transport).TLSClientConfig.ServerName = "shop.example"
 }
 
@@ -93,6 +96,17 @@ func open(enc *xml.Encoder, n *sql.Null[string], a *sql.NamedArg) {
 	_ = (*xml.Encoder).EncodeElement(enc, []string{"hush"}, xml.StartElement{}) // want `"hush" is an element`
 	n.V = "shelved"                                                             // want `"shelved" is assigned`
 	a.Name = "state"
+	a.Value = "open"                                // want `"open" is assigned`
+	_ = sql.NamedArg{Name: "state", Value: "shut"}  // want `"shut" is set as Value`
+	_ = sql.Null[string]{("shut"), true}            // want `"shut" is an element`
+	_ = sql.Null[string]{V: "shelved", Valid: true} // want `"shelved" is set as V`
+	e := ext.Entry{Values: []any{"wide"}}           // want `"wide" is an element`
+	e.Values = []any{"narrow"}                      // want `"narrow" is an element`
+	e.Extra = map[string]any{"size": "wide"}        // want `"size" is an element` `"wide" is an element`
+	_ = ext.Box[string]{Items: []string{"boxed"}}   // want `"boxed" is an element`
+	attrs := ext.Attrs{"type": "button"}
+	attrs["type"] = "submit"                                 // want `"submit" is assigned`
+	ext.Render(map[string]any{"title": "shown"})             // want `"title" is an element` `"shown" is an element`
 	a.Value = []string{"open"}                               // want `"open" is an element`
 	_ = sql.NamedArg{Name: "state", Value: []string{"shut"}} // want `"shut" is an element`
 	_ = sql.Null[[]string]{[]string{"moved"}, true}          // want `"moved" is an element`

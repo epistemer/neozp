@@ -42,12 +42,16 @@ func Unnamed(t types.Type) bool {
 	return false
 }
 
-// Held reports whether what stands in the composite literal cl is another
-// module's to name: cl is of its type, or cl's type has no name and cl is
-// given to that module. stack holds the nodes around cl.
-func Held(pass *analysis.Pass, prefix string, cl *ast.CompositeLit, stack []ast.Node) bool {
+// Held reports whether e, an element of the composite literal cl, is another
+// module's to name: cl is of its type and e sets no field that takes any
+// value, or cl's type has no name and cl is given to that module. stack holds
+// the nodes around cl.
+func Held(pass *analysis.Pass, prefix string, cl *ast.CompositeLit, e ast.Expr, stack []ast.Node) bool {
 	t := pass.TypesInfo.TypeOf(cl)
-	return Outside(t, prefix) || t != nil && Unnamed(t) && Given(pass, prefix, cl, stack)
+	if Outside(t, prefix) {
+		return !open(field(pass, cl, e))
+	}
+	return t != nil && Unnamed(t) && Given(pass, prefix, cl, stack)
 }
 
 // Given reports whether e, a value of a type with no name, is given to
@@ -83,7 +87,7 @@ func Given(pass *analysis.Pass, prefix string, e ast.Expr, stack []ast.Node) boo
 				return false
 			}
 			t := param(pass, fn, p, e)
-			return t != nil && !types.IsInterface(t)
+			return t != nil && !takesAny(t)
 		default:
 			return false
 		}
@@ -94,7 +98,23 @@ func Given(pass *analysis.Pass, prefix string, e ast.Expr, stack []ast.Node) boo
 // open reports whether a field takes any value, as sql.NamedArg's Value does,
 // or one of a type parameter's type, as sql.Null's V does.
 func open(field *types.Var) bool {
-	return field != nil && types.IsInterface(field.Origin().Type())
+	return field != nil && takesAny(field.Origin().Type())
+}
+
+// takesAny reports whether t is an interface or a type parameter, or a list or
+// map of them, as []any and map[string]any: it says nothing of the text in it.
+func takesAny(t types.Type) bool {
+	for range 5 { // a type may hold itself
+		if types.IsInterface(t) {
+			return true
+		}
+		e, ok := t.Underlying().(interface{ Elem() types.Type })
+		if !ok {
+			return false
+		}
+		t = e.Elem()
+	}
+	return false
 }
 
 // field is the struct field that e, an element of cl, sets; nil if cl is not
@@ -119,15 +139,16 @@ func field(pass *analysis.Pass, cl *ast.CompositeLit, e ast.Expr) *types.Var {
 	return nil
 }
 
-// param is the declared type of the parameter that takes the argument e, nil
-// for the receiver of a method expression. A type parameter's own type counts
-// as an interface.
+// param is the declared type of the parameter that takes the argument e; in
+// (*sql.DB).Exec(db, query) the receiver is the first.
 func param(pass *analysis.Pass, fn *types.Func, call *ast.CallExpr, e ast.Expr) types.Type {
 	ps := fn.Origin().Signature().Params()
 	args := call.Args
 	if tv, ok := pass.TypesInfo.Types[call.Fun]; ok && fn.Signature().Recv() != nil && len(args) > 0 {
-		// In (*sql.DB).Exec(db, query) the receiver is an argument.
 		if sig, ok := tv.Type.Underlying().(*types.Signature); ok && sig.Params().Len() == ps.Len()+1 {
+			if args[0] == e {
+				return fn.Origin().Signature().Recv().Type()
+			}
 			args = args[1:]
 		}
 	}
@@ -138,9 +159,6 @@ func param(pass *analysis.Pass, fn *types.Func, call *ast.CallExpr, e ast.Expr) 
 		t := ps.At(min(i, ps.Len()-1)).Type()
 		if fn.Signature().Variadic() && i >= ps.Len()-1 && !call.Ellipsis.IsValid() {
 			t = t.(*types.Slice).Elem()
-		}
-		if s, ok := t.Underlying().(*types.Slice); ok && types.IsInterface(s.Elem()) {
-			return s.Elem()
 		}
 		return t
 	}
@@ -174,7 +192,9 @@ func Assigned(pass *analysis.Pass, prefix string, as *ast.AssignStmt, e ast.Expr
 			v, ok := pass.TypesInfo.Uses[l.Sel].(*types.Var)
 			return ok && !open(v) && (v.Pkg() == nil || !enums.InModule(v.Pkg().Path(), prefix))
 		case *ast.IndexExpr:
-			return Outside(pass.TypesInfo.TypeOf(l.X), prefix)
+			// The key is what that type asks for; a value of any type isn't.
+			t := pass.TypesInfo.TypeOf(l.X)
+			return Outside(t, prefix) && !takesAny(t)
 		}
 	}
 	return false

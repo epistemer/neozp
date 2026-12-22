@@ -23,9 +23,11 @@ someone has seen before; `budget` is for the next one. Its lines in the
 baseline are the literals a person has read and left, so each new one is read
 too. A format, a log line, a query or a header's name, given to a package
 outside the module, is not reported, also in a `[]string` or a `[]byte` that
-package takes. What a function or a field takes as `any`, or as a type
-parameter (`slices.Contains`), is still the module's own, and so is a row given
-to `encoding/csv`: a file's columns are the app's to name. Those are reported. Where another check reports the same literal, `budget` doesn't:
+package takes. Still the module's own, and reported, are a text in a
+struct's field of type `any` or of a type parameter (`sql.NamedArg`,
+`sql.Null`), in a list or map given as `any`, set under a key of a
+`map[string]any`, or given to a type parameter (`slices.Contains`), and a row given to `encoding/csv`: a file's columns are the
+app's to name. A text given as `any` by itself, as to `fmt.Println`, is not. Where another check reports the same literal, `budget` doesn't:
 `neozp-lint` leaves it out, with `-only budget` too. `go vet` runs each check
 by itself, so there `budget` repeats what the others report.
 

@@ -153,9 +153,9 @@ func useOf(pass *analysis.Pass, prefix string, id *ast.Ident, stack []ast.Node) 
 	case *ast.CallExpr:
 		return argument(pass, prefix, p, e, stack[:i])
 	case *ast.KeyValueExpr:
-		return held(pass, prefix, stack[:i])
+		return held(pass, prefix, p, stack[:i])
 	case *ast.CompositeLit:
-		return held(pass, prefix, stack[:i+1])
+		return held(pass, prefix, e, stack[:i+1])
 	case *ast.IndexExpr:
 		return neutralIf(place.Outside(pass.TypesInfo.TypeOf(p.X), prefix))
 	case *ast.AssignStmt:
@@ -193,12 +193,12 @@ func argument(pass *analysis.Pass, prefix string, call *ast.CallExpr, e ast.Expr
 	return value
 }
 
-// held is the use of a constant inside the innermost composite literal of
+// held is the use of a constant in e, an element of the innermost composite literal of
 // stack: a field, an element or a key.
-func held(pass *analysis.Pass, prefix string, stack []ast.Node) use {
+func held(pass *analysis.Pass, prefix string, e ast.Expr, stack []ast.Node) use {
 	for i := len(stack) - 1; i >= 0; i-- {
 		if cl, ok := stack[i].(*ast.CompositeLit); ok {
-			return neutralIf(place.Held(pass, prefix, cl, stack[:i]))
+			return neutralIf(place.Held(pass, prefix, cl, e, stack[:i]))
 		}
 	}
 	return value
