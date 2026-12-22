@@ -55,7 +55,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		var stack []ast.Node

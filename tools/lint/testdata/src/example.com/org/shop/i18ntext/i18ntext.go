@@ -30,6 +30,7 @@ var (
 	L10nTools = i18n.Key("aisle.tools", "Hand tools")
 	ErrGone   = errors.Key("errors.shop.gone", "the shelf is gone")
 	arabic    = i18n.Locale{Code: "ar", NativeName: "العربية"}
+	locales   = []*i18n.Locale{{Code: "ar", NativeName: "العربية"}}
 )
 
 const reached = "the shelf is already full"
@@ -65,4 +66,25 @@ func labels(id int) []string {
 		panic(fmt.Sprintf("no shelf %d", id))
 	}
 	return append(out, label, fmt.Sprintf("%s (%d)", label, id), fmt.Sprintf("shelf:%d", id))
+}
+
+type page struct{ HTMLTitle, UIHint, URL string }
+
+type refuser func(reason string) error
+
+func tag(string) {}
+
+func shapes(r refuser) {
+	_ = []*Aisle{{Suggest: "Power tools"}}                      // want `"Power tools" is given as Suggest`
+	_ = page{HTMLTitle: "Welcome back", UIHint: "Pick a shelf"} // want `"Welcome back" is given as HTMLTitle` `"Pick a shelf" is given as UIHint`
+	_ = page{URL: "Not text"}
+	_ = r("The shelf is gone") // want `"The shelf is gone" is given as reason`
+	tag("Alpha")
+	// Three letters that begin like a language's code are not one.
+	_ = map[string]string{"env": "prod", "url": "https://shop.example"}
+	_ = map[string]string{"ar_EG": "one", "en-GB": "two"} // want `"one" is written per language` `"two" is written per language`
+	// One text is one finding, however it is put together.
+	_ = i18n.Static("أهلا " + "وسهلا")                        // want `"أهلا وسهلا" is shown untranslated`
+	together := ("أهلا " + "وسهلا")                           // want `"أهلا وسهلا" is written in one language`
+	_ = Aisle{Name: Text{"en": ("Tools")}, Suggest: together} // want `"Tools" is written per language`
 }

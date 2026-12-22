@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/epistemer/neozp/tools/lint/budget"
+	"github.com/epistemer/neozp/tools/lint/enumlit"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -202,5 +204,46 @@ func TestStrFieldsBaselineKeepsTheLiteral(t *testing.T) {
 	write("shop.go", "package shop\n\ntype P struct{ Kind string }\n\nfunc a(p P) bool { return p.Kind == \"sale\" }\n")
 	if code, err := run(dir, base, false, "", []string{"./..."}); err != nil || code != 1 {
 		t.Errorf("another literal under the old line: %d %v, want 1", code, err)
+	}
+}
+
+// Asked for alone, budget still leaves out what the other checks report, also
+// where one of them reports the whole text and budget a piece of it.
+func TestOnlyBudgetLeavesOutWhatOthersReport(t *testing.T) {
+	dir := module(t)
+	if err := os.WriteFile(filepath.Join(dir, "shop.go"), []byte(`package shop
+
+type State string
+
+const Open State = "open"
+
+type Aisle struct{ Suggest, Key string }
+
+func IsOpen(s string) bool { return s == "open" }
+
+var _ = Aisle{Suggest: "Hand " + "tools"}
+var _ = Aisle{Suggest: ("Toys and games"), Key: "toys"}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		only []*analysis.Analyzer
+		want map[string]int
+	}{
+		{Analyzers, map[string]int{"enumlit": 1, "i18ntext": 2, "budget": 1}},
+		{[]*analysis.Analyzer{budget.Analyzer}, map[string]int{"budget": 1}},
+		{[]*analysis.Analyzer{budget.Analyzer, enumlit.Analyzer}, map[string]int{"budget": 1, "enumlit": 1}},
+	} {
+		findings, err := Lint(dir, c.only, []string{"./..."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]int{}
+		for _, f := range findings {
+			got[f.Check]++
+		}
+		if !maps.Equal(got, c.want) {
+			t.Errorf("findings by check = %v, want %v: %+v", got, c.want, findings)
+		}
 	}
 }

@@ -1,7 +1,11 @@
 package plainconsts
 
 import (
+	"crypto/tls"
 	"fmt"
+	"io"
+	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -71,4 +75,42 @@ func uses(kind string) (string, map[string]string) {
 func local() Shelf {
 	const inside = "garden" // want `inside \("garden"\) has no declared type`
 	return Shelf{Aisle: inside}
+}
+
+// A value in capitals is a value.
+const (
+	StatusActive = "ACTIVE"      // want `StatusActive \("ACTIVE"\) has no declared type`
+	KindCard     = "CREDIT_CARD" // want `KindCard \("CREDIT_CARD"\) has no declared type`
+	RoleBuyer    = "Buyer"       // want `RoleBuyer \("Buyer"\) has no declared type`
+	ShelfHeader  = "X-Shelf"     // not used here: others may pass it on as a header
+)
+
+type Order struct{ Status, Role string }
+
+var First = Order{StatusActive, RoleBuyer}
+
+const (
+	encoding = "gzip"
+	public   = "public"
+	payload  = "ok"
+	host     = "shop.example"
+	method   = "POST"
+	bytes    = "held"  // want `bytes \("held"\) has no declared type`
+	listed   = "shut"  // want `listed \("shut"\) has no declared type`
+	sought   = "open"  // want `sought \("open"\) has no declared type`
+	stored   = "moved" // want `stored \("moved"\) has no declared type`
+)
+
+var held []byte
+
+func given(w io.Writer, req *http.Request, cfg *tls.Config, s *Shelf) {
+	_ = http.Header{"Accept-Encoding": {encoding}}
+	_ = http.FileServer(http.Dir(public))
+	_, _ = w.Write([]byte(payload))
+	cfg.ServerName = host
+	req.Method = method
+	held = []byte(bytes)
+	_ = slices.Contains([]string{listed}, s.Aisle)
+	_ = slices.Index([]string{}, sought)
+	s.Aisle = stored
 }

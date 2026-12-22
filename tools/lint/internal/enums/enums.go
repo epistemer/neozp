@@ -4,7 +4,9 @@
 package enums
 
 import (
+	"go/ast"
 	"go/constant"
+	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -139,3 +141,9 @@ func InModule(path, prefix string) bool {
 // IsTestHelper reports whether p is a package that helps tests, named with
 // the "test" ending the standard library uses (httptest, iotest).
 func IsTestHelper(p *types.Package) bool { return strings.HasSuffix(p.Name(), "test") }
+
+// Skip reports whether no check looks at f: a generated file, or a test,
+// which go vet hands to an analyzer with the package it tests.
+func Skip(fset *token.FileSet, f *ast.File) bool {
+	return ast.IsGenerated(f) || strings.HasSuffix(fset.Position(f.FileStart).Filename, "_test.go")
+}

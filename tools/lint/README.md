@@ -22,8 +22,10 @@ returns, compares or joins to other text. The checks above look for shapes
 someone has seen before; `budget` is for the next one. Its lines in the
 baseline are the literals a person has read and left, so each new one is read
 too. A format, a log line, a query or a header's name, given to a package
-outside the module, is not reported. Where another check reports the same
-literal, `budget` doesn't.
+outside the module, is not reported, also in a `[]string` or a `[]byte` that
+package takes. Where another check reports the same literal, `budget` doesn't:
+`neozp-lint` leaves it out, with `-only budget` too. `go vet` runs each check
+by itself, so there `budget` repeats what the others report.
 
 A finding is fixed by a declaration with a type, not by giving the string a
 name: that only moves it from one check to `plainconsts`.
@@ -31,7 +33,7 @@ name: that only moves it from one check to `plainconsts`.
 An enumeration is a defined string type with constants, in the checked
 package or a package it imports from its own module (the first three path
 elements, such as `github.com/acme/shop`). The empty string, generated
-files and tests are never reported. `plainconsts`, `i18ntext` and `budget` also
+files and `_test.go` files are never reported, under `go vet` either. `plainconsts`, `i18ntext` and `budget` also
 leave out packages that help tests, whose names end in "test". `i18ntext`
 doesn't see text in a templ file, since templ's output is generated.
 

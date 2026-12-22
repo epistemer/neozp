@@ -34,7 +34,7 @@ func run(pass *analysis.Pass) (any, error) {
 	set := enums.Of(pass.Pkg)
 	prefix := enums.ModulePrefix(pass.Pkg.Path())
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {

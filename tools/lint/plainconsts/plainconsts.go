@@ -10,7 +10,7 @@
 // type with constants.
 //
 // It reports a constant whose type is string, typed so or untyped, whose
-// text is one word ("assets", "owed_to_lenders", "ledger.roll_up"), and which
+// text is one word ("assets", "owed_to_lenders", "ledger.roll_up", "ACTIVE"), and which
 // its own package sets as a struct field, passes to one of the module's own
 // functions, compares, switches on, returns, assigns, lists or uses as a map
 // key, or does not use at all, being there for others. A constant switched on
@@ -32,7 +32,9 @@ import (
 	"regexp"
 
 	"github.com/epistemer/neozp/tools/lint/internal/enums"
+	"github.com/epistemer/neozp/tools/lint/internal/place"
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 )
 
 // Analyzer is plainconsts.
@@ -43,7 +45,12 @@ var Analyzer = &analysis.Analyzer{
 	Run:  run,
 }
 
-var word = regexp.MustCompile(`^[a-z][a-z0-9]*([_.:-][a-z0-9]+)*$`)
+var (
+	word = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*([_.:-][A-Za-z0-9]+)*$`)
+	// unused is what a constant its package doesn't use must read as: a word
+	// with one capital may be a header's name, there for others to pass on.
+	unused = regexp.MustCompile(`^([a-z][a-z0-9]*([_.:-][a-z0-9]+)*|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*)$`)
+)
 
 // use is what a package does with a constant.
 type use int
@@ -63,7 +70,7 @@ func run(pass *analysis.Pass) (any, error) {
 	seen := map[types.Object]use{}
 	var order []*ast.Ident
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -88,6 +95,9 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	for _, f := range pass.Files {
+		if enums.Skip(pass.Fset, f) {
+			continue
+		}
 		var stack []ast.Node
 		ast.Inspect(f, func(n ast.Node) bool {
 			if n == nil {
@@ -109,7 +119,7 @@ func run(pass *analysis.Pass) (any, error) {
 		c := pass.TypesInfo.Defs[id].(*types.Const)
 		text := constant.StringVal(c.Val())
 		switch u := seen[c]; {
-		case u == switched, u == value && word.MatchString(text), u == none && word.MatchString(text):
+		case u == switched, u == value && word.MatchString(text), u == none && unused.MatchString(text):
 			key := fmt.Sprintf("%s has no declared type", id.Name)
 			pass.Report(analysis.Diagnostic{Pos: id.Pos(), URL: pass.Analyzer.URL, Category: key,
 				Message: fmt.Sprintf("%s (%q) has no declared type, so any text passes for it; give it one, and the field or parameter that takes it", id.Name, text)})
@@ -140,22 +150,25 @@ func useOf(pass *analysis.Pass, prefix string, id *ast.Ident, stack []ast.Node) 
 	case *ast.CaseClause:
 		return switched
 	case *ast.CallExpr:
-		return argument(pass, prefix, p, e)
+		return argument(pass, prefix, p, e, stack[:i])
 	case *ast.KeyValueExpr:
 		return held(pass, prefix, stack[:i])
 	case *ast.CompositeLit:
 		return held(pass, prefix, stack[:i+1])
 	case *ast.IndexExpr:
-		return holder(pass, prefix, pass.TypesInfo.TypeOf(p.X))
+		return neutralIf(place.Outside(pass.TypesInfo.TypeOf(p.X), prefix))
+	case *ast.AssignStmt:
+		return neutralIf(place.Assigned(pass, prefix, p, e))
 	}
 	return value
 }
 
-func argument(pass *analysis.Pass, prefix string, call *ast.CallExpr, e ast.Expr) use {
+func argument(pass *analysis.Pass, prefix string, call *ast.CallExpr, e ast.Expr, stack []ast.Node) use {
 	fun := pass.TypesInfo.Types[call.Fun]
 	if fun.IsType() {
-		// Converted to a declared type by hand each time it is used.
-		return value
+		// To a type of the module's own, it is converted by hand each time it
+		// is used. []byte(payload) is judged by what takes the bytes.
+		return neutralIf(place.Outside(fun.Type, prefix) || place.Unnamed(fun.Type) && place.Given(pass, prefix, call, stack))
 	}
 	if fun.Type == nil {
 		return neutral
@@ -170,6 +183,9 @@ func argument(pass *analysis.Pass, prefix string, call *ast.CallExpr, e ast.Expr
 		}
 		v := sig.Params().At(min(k, sig.Params().Len()-1))
 		if v.Pkg() == nil || !enums.InModule(v.Pkg().Path(), prefix) {
+			if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); ok && place.Generic(fn, call, e) {
+				return value
+			}
 			return neutral
 		}
 	}
@@ -181,23 +197,16 @@ func argument(pass *analysis.Pass, prefix string, call *ast.CallExpr, e ast.Expr
 func held(pass *analysis.Pass, prefix string, stack []ast.Node) use {
 	for i := len(stack) - 1; i >= 0; i-- {
 		if cl, ok := stack[i].(*ast.CompositeLit); ok {
-			return holder(pass, prefix, pass.TypesInfo.TypeOf(cl))
+			return neutralIf(place.Held(pass, prefix, cl, stack[:i]))
 		}
 	}
 	return value
 }
 
-// holder is neutral for a type another module declares, whose fields and keys
-// are strings because that module says so.
-func holder(pass *analysis.Pass, prefix string, t types.Type) use {
-	if t == nil {
-		return value
-	}
-	t = types.Unalias(t)
-	if p, ok := t.(*types.Pointer); ok {
-		t = types.Unalias(p.Elem())
-	}
-	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() == nil || !enums.InModule(n.Obj().Pkg().Path(), prefix)) {
+// neutralIf is neutral where another module's API takes the constant, as a
+// string because that module says so.
+func neutralIf(outside bool) use {
+	if outside {
 		return neutral
 	}
 	return value

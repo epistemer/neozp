@@ -11,10 +11,11 @@
 //     or an import;
 //   - an argument to, or a field or key of a type of, a package outside the
 //     module: a format, a log line, a query, a header's name. That package's
-//     API takes a string. An argument of fmt.Sprintf, fmt.Sprint or
+//     API takes a string, or the []string or []byte the literal stands in. An argument of fmt.Sprintf, fmt.Sprint or
 //     strings.Join is not such a place when the text reads as a key and not
 //     as a sentence ("payment:%d:capture"), because what comes out is a value
-//     of the app's own;
+//     of the app's own. Nor is one of a type parameter, as slices.Contains
+//     has: it is compared with the app's own values;
 //   - text with no letter in it (", ", "0").
 //
 // What is left is a literal the module gives itself: an argument of its own
@@ -34,6 +35,7 @@ import (
 	"unicode"
 
 	"github.com/epistemer/neozp/tools/lint/internal/enums"
+	places "github.com/epistemer/neozp/tools/lint/internal/place"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 )
@@ -56,7 +58,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	prefix := enums.ModulePrefix(pass.Pkg.Path())
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		var stack []ast.Node
@@ -123,19 +125,24 @@ func place(pass *analysis.Pass, prefix, text string, lit ast.Expr, stack []ast.N
 		case *ast.Field:
 			return ""
 		case *ast.CallExpr:
-			return argument(pass, prefix, text, p, e)
+			return argument(pass, prefix, text, p, e, stack[:i])
 		case *ast.KeyValueExpr, *ast.CompositeLit:
-			return held(pass, prefix, stack[:i+1], e)
+			return held(pass, prefix, text, stack[:i+1], e)
 		case *ast.CaseClause:
 			return "is switched on"
 		case *ast.ReturnStmt:
 			return "is returned"
 		case *ast.IndexExpr:
-			if outside(pass.TypesInfo.TypeOf(p.X), prefix) {
+			if places.Outside(pass.TypesInfo.TypeOf(p.X), prefix) {
 				return ""
 			}
 			return "is an index"
-		case *ast.SendStmt, *ast.AssignStmt, *ast.ValueSpec:
+		case *ast.AssignStmt:
+			if places.Assigned(pass, prefix, p, e) {
+				return ""
+			}
+			return "is assigned"
+		case *ast.SendStmt, *ast.ValueSpec:
 			return "is assigned"
 		default:
 			return "stands alone"
@@ -150,9 +157,10 @@ var key = regexp.MustCompile(`^[^\s]*[:._|/#%-][^\s]*$`)
 
 var builders = map[string]bool{"fmt.Sprintf": true, "fmt.Sprint": true, "strings.Join": true}
 
-func argument(pass *analysis.Pass, prefix, text string, call *ast.CallExpr, e ast.Expr) string {
+func argument(pass *analysis.Pass, prefix, text string, call *ast.CallExpr, e ast.Expr, stack []ast.Node) string {
 	if tv, ok := pass.TypesInfo.Types[call.Fun]; ok && tv.IsType() {
-		if outside(tv.Type, prefix) {
+		// []byte("ok") is judged by what takes the bytes.
+		if places.Outside(tv.Type, prefix) || places.Unnamed(tv.Type) && places.Given(pass, prefix, call, stack) {
 			return ""
 		}
 		return "is converted"
@@ -165,14 +173,19 @@ func argument(pass *analysis.Pass, prefix, text string, call *ast.CallExpr, e as
 		return "is passed"
 	}
 	if fn.Pkg() == nil || !enums.InModule(fn.Pkg().Path(), prefix) {
-		if fn.Pkg() != nil && builders[fn.Pkg().Path()+"."+fn.Name()] && key.MatchString(text) {
+		if key.MatchString(text) && builds(pass, []ast.Node{call}) {
 			return "builds a key"
+		}
+		if places.Generic(fn, call, e) {
+			return "is passed to " + fn.Name()
 		}
 		return ""
 	}
-	sig := fn.Type().(*types.Signature)
+	// The call's own signature: in Shelf.Put(s, "tools") the receiver is its
+	// first parameter.
+	sig, ok := pass.TypesInfo.TypeOf(call.Fun).Underlying().(*types.Signature)
 	for i, a := range call.Args {
-		if a == e && sig.Params().Len() > 0 {
+		if ok && a == e && sig.Params().Len() > 0 {
 			if v := sig.Params().At(min(i, sig.Params().Len()-1)); v.Name() != "" {
 				return "is passed as " + v.Name() + " to " + fn.Name()
 			}
@@ -181,7 +194,7 @@ func argument(pass *analysis.Pass, prefix, text string, call *ast.CallExpr, e as
 	return "is passed to " + fn.Name()
 }
 
-func held(pass *analysis.Pass, prefix string, stack []ast.Node, e ast.Expr) string {
+func held(pass *analysis.Pass, prefix, text string, stack []ast.Node, e ast.Expr) string {
 	field := ""
 	for i := len(stack) - 1; i >= 0; i-- {
 		switch p := stack[i].(type) {
@@ -190,11 +203,13 @@ func held(pass *analysis.Pass, prefix string, stack []ast.Node, e ast.Expr) stri
 				field = id.Name
 			}
 		case *ast.CompositeLit:
-			t := pass.TypesInfo.TypeOf(p)
-			if outside(t, prefix) {
+			if places.Held(pass, prefix, p, stack[:i]) {
+				if key.MatchString(text) && builds(pass, stack[:i]) {
+					return "builds a key"
+				}
 				return ""
 			}
-			if _, ok := t.Underlying().(*types.Struct); ok && field != "" {
+			if _, ok := places.Elem(pass.TypesInfo.TypeOf(p)).Underlying().(*types.Struct); ok && field != "" {
 				return "is set as " + field
 			}
 			return "is an element"
@@ -203,15 +218,16 @@ func held(pass *analysis.Pass, prefix string, stack []ast.Node, e ast.Expr) stri
 	return "is an element"
 }
 
-// outside reports whether a named type is declared outside the module.
-func outside(t types.Type, prefix string) bool {
-	if t == nil {
+// builds reports whether the innermost node of stack calls a function that
+// puts text together.
+func builds(pass *analysis.Pass, stack []ast.Node) bool {
+	if len(stack) == 0 {
 		return false
 	}
-	t = types.Unalias(t)
-	if p, ok := t.(*types.Pointer); ok {
-		t = types.Unalias(p.Elem())
+	call, ok := stack[len(stack)-1].(*ast.CallExpr)
+	if !ok {
+		return false
 	}
-	n, ok := t.(*types.Named)
-	return ok && (n.Obj().Pkg() == nil || !enums.InModule(n.Obj().Pkg().Path(), prefix))
+	fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
+	return ok && fn.Pkg() != nil && builders[fn.Pkg().Path()+"."+fn.Name()]
 }

@@ -40,6 +40,7 @@ import (
 	"unicode"
 
 	"github.com/epistemer/neozp/tools/lint/internal/enums"
+	"github.com/epistemer/neozp/tools/lint/internal/place"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 )
@@ -85,10 +86,12 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	c := checker{pass: pass, prefix: enums.ModulePrefix(pass.Pkg.Path()), names: map[string]bool{}, done: map[ast.Expr]bool{}}
 	for n := range strings.SplitSeq(names, ",") {
-		c.names[strings.TrimSpace(n)] = true
+		if n = strings.ToLower(strings.TrimSpace(n)); n != "" {
+			c.names[n] = true
+		}
 	}
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		ast.Inspect(f, c.visit)
@@ -172,6 +175,11 @@ func (c checker) visit(n ast.Node) bool {
 				}
 			}
 		}
+	case *ast.BinaryExpr:
+		// Text put together from literals is one text.
+		if v, ok := c.constant(n); ok && foreign(v) && c.anyForeign(n) {
+			c.report(n, v, "is written in one language")
+		}
 	case *ast.BasicLit:
 		if n.Kind != token.STRING || c.done[n] {
 			return true
@@ -194,7 +202,12 @@ func (c checker) call(n *ast.CallExpr) bool {
 		}
 		return true
 	}
-	sig, ok := c.pass.TypesInfo.TypeOf(n.Fun).(*types.Signature)
+	t := c.pass.TypesInfo.TypeOf(n.Fun)
+	if t == nil {
+		return true
+	}
+	// Underlying: a function type may have a name.
+	sig, ok := t.Underlying().(*types.Signature)
 	if !ok {
 		return true
 	}
@@ -211,7 +224,8 @@ func (c checker) composite(n *ast.CompositeLit) bool {
 	if t == nil {
 		return true
 	}
-	if named, ok := types.Unalias(t).(*types.Named); ok && named.Obj().Pkg() != nil &&
+	t = place.Elem(t)
+	if named, ok := t.(*types.Named); ok && named.Obj().Pkg() != nil &&
 		named.Obj().Pkg().Path()+"."+named.Obj().Name() == localeType {
 		return false
 	}
@@ -257,7 +271,8 @@ func (c checker) byLanguage(m *types.Map, n *ast.CompositeLit) {
 		if !ok || !language.MatchString(k) {
 			return
 		}
-		known = known || common[k[:2]]
+		base, _, _ := strings.Cut(strings.ReplaceAll(k, "_", "-"), "-")
+		known = known || common[base]
 	}
 	if !known {
 		return
@@ -291,12 +306,33 @@ func (c checker) taken(v *types.Var, e ast.Expr) {
 }
 
 func (c checker) report(e ast.Expr, text, how string) {
+	e = ast.Unparen(e)
 	if c.done[e] {
 		return
 	}
-	c.done[e] = true
+	// Its pieces are the same text.
+	ast.Inspect(e, func(n ast.Node) bool {
+		if x, ok := n.(ast.Expr); ok {
+			c.done[x] = true
+		}
+		return true
+	})
 	msg := fmt.Sprintf("%q %s", text, how)
-	c.pass.Report(analysis.Diagnostic{Pos: e.Pos(), URL: c.pass.Analyzer.URL, Category: msg, Message: msg + "; declare it with i18n.Key, or errors.Key for a refusal"})
+	c.pass.Report(analysis.Diagnostic{Pos: e.Pos(), End: e.End(), URL: c.pass.Analyzer.URL, Category: msg, Message: msg + "; declare it with i18n.Key, or errors.Key for a refusal"})
+}
+
+// anyForeign reports whether a literal in e has foreign letters. A constant
+// used in e is reported where it is declared.
+func (c checker) anyForeign(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			v, err := strconv.Unquote(lit.Value)
+			found = found || err == nil && foreign(v)
+		}
+		return !found
+	})
+	return found
 }
 
 func (c checker) constant(e ast.Expr) (string, bool) {
@@ -329,11 +365,13 @@ func foreign(v string) bool {
 	})
 }
 
-// lastWord is the last word of a camel-case name, in lower case.
+// lastWord is the last word of a camel-case name, in lower case: title for
+// PageTitle and for HTMLTitle.
 func lastWord(name string) string {
-	for i := len(name) - 1; i > 0; i-- {
-		if unicode.IsUpper(rune(name[i])) && !unicode.IsUpper(rune(name[i-1])) {
-			return strings.ToLower(name[i:])
+	r := []rune(name)
+	for i := len(r) - 1; i > 0; i-- {
+		if unicode.IsUpper(r[i]) && (!unicode.IsUpper(r[i-1]) || i+1 < len(r) && unicode.IsLower(r[i+1])) {
+			return strings.ToLower(string(r[i:]))
 		}
 	}
 	return strings.ToLower(name)

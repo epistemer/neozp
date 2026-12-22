@@ -78,6 +78,9 @@ type Finding struct {
 	// elsewhere, such as which packages declare a value, so a finding keeps
 	// its baseline line while other packages change.
 	Key string
+	// pos and end are where the finding stands; end is pos for a check that
+	// reports only a place.
+	pos, end token.Pos
 }
 
 func (f Finding) key() string { return f.File + "\t" + f.Check + "\t" + f.Key }
@@ -155,6 +158,11 @@ func run(dir, baseline string, write bool, only string, patterns []string) (int,
 // Lint runs the analyzers over the packages that patterns name in dir and
 // returns their findings, sorted.
 func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Finding, error) {
+	asked := analyzers
+	if slices.Contains(asked, budget.Analyzer) {
+		// budget reports what no other check does, so the others run too.
+		analyzers = Analyzers
+	}
 	cfg := &packages.Config{Mode: packages.LoadAllSyntax, Dir: dir, Tests: false}
 	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
@@ -215,10 +223,13 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 			if d.Category != "" {
 				f.Key = d.Category
 			}
+			f.pos, f.end = d.Pos, max(d.Pos, d.End)
 			out = append(out, f)
 		}
 	}
-	out = withoutCounted(out)
+	out = slices.DeleteFunc(withoutCounted(out), func(f Finding) bool {
+		return !slices.ContainsFunc(asked, func(a *analysis.Analyzer) bool { return a.Name == f.Check })
+	})
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if a.File != b.File {
@@ -236,20 +247,22 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 }
 
 // withoutCounted leaves out budget's findings where another check reports the
-// same literal: one line for one literal.
+// same literal, or text the literal is a piece of: one line for one literal.
 func withoutCounted(all []Finding) []Finding {
-	type spot struct {
-		file      string
-		line, col int
-	}
-	named := map[spot]bool{}
+	at := map[token.Pos]bool{}
+	texts := map[string][]Finding{}
 	for _, f := range all {
 		if f.Check != budget.Name {
-			named[spot{f.File, f.Line, f.Col}] = true
+			at[f.pos] = true
+			if f.end > f.pos {
+				texts[f.File] = append(texts[f.File], f)
+			}
 		}
 	}
 	return slices.DeleteFunc(all, func(f Finding) bool {
-		return f.Check == budget.Name && named[spot{f.File, f.Line, f.Col}]
+		return f.Check == budget.Name && (at[f.pos] || slices.ContainsFunc(texts[f.File], func(o Finding) bool {
+			return o.pos <= f.pos && f.pos < o.end
+		}))
 	})
 }
 
