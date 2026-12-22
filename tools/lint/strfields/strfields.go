@@ -118,7 +118,7 @@ func report(pass *analysis.Pass, set *enums.Set, prefix string, x ast.Expr, lit 
 	// The literal is in the key: a baseline line must not cover a different one
 	// written in its place.
 	key := fmt.Sprintf("%s.%s %s %s", owner, field.Name(), how, lit.Value)
-	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: key,
+	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: key,
 		Message: fmt.Sprintf("%s %s %s; give the field a declared type with constants", owner+"."+field.Name(), how, lit.Value)})
 }
 

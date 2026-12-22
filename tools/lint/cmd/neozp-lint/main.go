@@ -1,5 +1,6 @@
 // Command neozp-lint runs neozp's literal checks (enumlit, sqlwords,
-// declkeys, mapkeys, idparams) over a module, against a baseline.
+// declkeys, mapkeys, idparams, strfields, plainconsts, i18ntext, budget)
+// over a module, against a baseline.
 //
 //	neozp-lint [-C dir] [-baseline file] [-write] [-only list] [packages]
 //
@@ -24,11 +25,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/epistemer/neozp/tools/lint/budget"
 	"github.com/epistemer/neozp/tools/lint/declkeys"
 	"github.com/epistemer/neozp/tools/lint/enumlit"
+	"github.com/epistemer/neozp/tools/lint/i18ntext"
 	"github.com/epistemer/neozp/tools/lint/idparams"
 	"github.com/epistemer/neozp/tools/lint/internal/enums"
 	"github.com/epistemer/neozp/tools/lint/mapkeys"
+	"github.com/epistemer/neozp/tools/lint/plainconsts"
 	"github.com/epistemer/neozp/tools/lint/sqlwords"
 	"github.com/epistemer/neozp/tools/lint/strfields"
 	"golang.org/x/tools/go/analysis"
@@ -37,7 +41,7 @@ import (
 )
 
 // Analyzers are the checks neozp-lint runs.
-var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer, strfields.Analyzer}
+var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer, strfields.Analyzer, plainconsts.Analyzer, i18ntext.Analyzer, budget.Analyzer}
 
 func main() {
 	dir := flag.String("C", ".", "run in this module directory")
@@ -214,6 +218,7 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 			out = append(out, f)
 		}
 	}
+	out = withoutCounted(out)
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if a.File != b.File {
@@ -228,6 +233,24 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 		return a.Check < b.Check
 	})
 	return out, nil
+}
+
+// withoutCounted leaves out budget's findings where another check reports the
+// same literal: one line for one literal.
+func withoutCounted(all []Finding) []Finding {
+	type spot struct {
+		file      string
+		line, col int
+	}
+	named := map[spot]bool{}
+	for _, f := range all {
+		if f.Check != budget.Name {
+			named[spot{f.File, f.Line, f.Col}] = true
+		}
+	}
+	return slices.DeleteFunc(all, func(f Finding) bool {
+		return f.Check == budget.Name && named[spot{f.File, f.Line, f.Col}]
+	})
 }
 
 func finding(dir string, pos token.Position, check, msg string) Finding {

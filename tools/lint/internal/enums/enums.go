@@ -135,3 +135,7 @@ func ModulePrefix(path string) string {
 func InModule(path, prefix string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
+
+// IsTestHelper reports whether p is a package that helps tests, named with
+// the "test" ending the standard library uses (httptest, iotest).
+func IsTestHelper(p *types.Package) bool { return strings.HasSuffix(p.Name(), "test") }

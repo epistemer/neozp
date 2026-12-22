@@ -2,8 +2,8 @@
 // composite literal or an index expression on a map whose key type is
 // string. A key written by hand at both ends, by the code that fills a
 // payload and the code that reads it, is a contract the compiler does not
-// see; a typo in either drops the value without a word. Declare the key as
-// a constant, or carry the data in a struct.
+// see; a typo in either drops the value without a word. Carry the data in a
+// struct, or give the keys a type with declared constants.
 //
 // Many hand-written keys are harmless, so mapkeys is meant to run with a
 // baseline (see the neozp-lint command): the keys already there are
@@ -13,6 +13,7 @@
 package mapkeys
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -60,7 +61,11 @@ func report(pass *analysis.Pass, key ast.Expr) {
 	if !ok || lit.Kind != token.STRING || lit.Value == `""` {
 		return
 	}
-	pass.Reportf(lit.Pos(), "map key %s is written by hand; declare it as a constant or use a struct", lit.Value)
+	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL,
+		// The baseline's key, unchanged since the check's first message. That
+		// message asked for a constant, and got constants with no type.
+		Category: fmt.Sprintf("map key %s is written by hand; declare it as a constant or use a struct", lit.Value),
+		Message:  fmt.Sprintf("map key %s is written by hand; use a struct, or a key type with declared constants", lit.Value)})
 }
 
 // plainStringKeys reports whether t is a map whose key type is string
