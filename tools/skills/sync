@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# sync vendors neozp skills into a repository, for Claude Code
+# (.claude/skills/<name>/) and for Gemini/agy (.agents/skills/<name>/).
+#
+#   tools/skills/sync [-check] [-ref REF] [-from DIR] TARGET NAME...
+#
+# NAME is a neozp package (auth, cfgx, ...) or "neozp" for the design rules;
+# "neozp" also vendors the standing decisions, .agents/rules/neozp.md, which
+# the target's AGENTS.md imports.
+# Each skill is read from the package's repository at REF (default: its
+# default branch, main or master; pass a tag to pin it), or from DIR/<name>
+# when -from names a folder of local checkouts (not with -ref). TARGET gets
+# both copies and a line per skill in .claude/skills/VENDORED; the lines of
+# skills not named this time stay.
+# With -check nothing is written; the exit status is 1 when TARGET's copies
+# differ from the source or from each other.
+set -euo pipefail
+
+check=0 ref=main from="" refset=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -check) check=1; shift ;;
+    -ref) ref="${2:?-ref needs a ref}"; refset=1; shift 2 ;;
+    -from) from="${2:?-from needs a folder}"; shift 2 ;;
+    -h|-help|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -*) echo "sync: unknown flag $1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+[ $# -ge 2 ] || { echo "usage: sync [-check] [-ref REF] [-from DIR] TARGET NAME..." >&2; exit 2; }
+target=$1; shift
+[ -d "$target" ] || { echo "sync: $target is not a folder" >&2; exit 2; }
+if [ -n "$from" ] && [ "$refset" = 1 ]; then
+  echo "sync: -ref and -from don't go together: -from copies what the checkouts hold" >&2; exit 2
+fi
+target=$(cd "$target" && pwd -P)
+for name in "$@"; do # every name is checked before anything is copied
+  case "$name" in [a-z]*) ;; *) echo "sync: bad name $name" >&2; exit 2 ;; esac
+  case "$name" in *[!a-z0-9-]*) echo "sync: bad name $name" >&2; exit 2 ;; esac
+  # Only -from can name the target itself; a clone lands in a fresh folder.
+  if [ -n "$from" ] && [ -d "$from/$name" ] && [ "$(cd "$from/$name" && pwd -P)" = "$target" ]; then
+    echo "sync: $target is $name's own checkout; nothing to vendor" >&2; exit 2
+  fi
+done
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+status=0
+manifest="$work/VENDORED"
+
+for name in "$@"; do
+  if [ -n "$from" ]; then
+    src="$from/$name"
+    at=$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo local)
+    commit=$(git -C "$src" rev-parse HEAD 2>/dev/null || echo local)
+  else
+    src="$work/$name"
+    if [ "$ref" = main ]; then
+      # main means the default branch, which is master in htmz.
+      git clone -q --depth 1 "https://github.com/epistemer/$name" "$src"
+    else
+      git clone -q --depth 1 --branch "$ref" "https://github.com/epistemer/$name" "$src"
+    fi
+    at=$(git -C "$src" rev-parse --abbrev-ref HEAD)
+    commit=$(git -C "$src" rev-parse HEAD)
+  fi
+  skill="$src/.claude/skills/$name"
+  [ -f "$skill/SKILL.md" ] || { echo "sync: $name has no .claude/skills/$name/SKILL.md at $ref" >&2; exit 1; }
+  echo "$name epistemer/$name@$at ($commit)" >> "$manifest"
+  for dest in "$target/.claude/skills/$name" "$target/.agents/skills/$name"; do
+    if [ "$check" = 1 ]; then
+      if ! diff -r -q "$skill" "$dest" >/dev/null 2>&1; then
+        echo "sync: $dest differs from epistemer/$name@$ref" >&2
+        status=1
+      fi
+    else
+      rm -rf "$dest"
+      mkdir -p "$(dirname "$dest")"
+      cp -R "$skill" "$dest"
+    fi
+  done
+  if [ "$name" = neozp ]; then
+    rules="$src/.agents/rules/neozp.md"
+    [ -f "$rules" ] || { echo "sync: neozp has no .agents/rules/neozp.md at $ref" >&2; exit 1; }
+    if [ "$check" = 1 ]; then
+      cmp -s "$rules" "$target/.agents/rules/neozp.md" ||
+        { echo "sync: $target/.agents/rules/neozp.md differs from epistemer/neozp@$ref" >&2; status=1; }
+    else
+      mkdir -p "$target/.agents/rules"
+      cp "$rules" "$target/.agents/rules/neozp.md"
+    fi
+  fi
+done
+
+if [ "$check" = 0 ]; then
+  # Keep the entries of skills not synced this time, so syncing one skill
+  # never drops the others from the list.
+  old="$target/.claude/skills/VENDORED"
+  {
+    echo "# Vendored by neozp tools/skills/sync; edit the package's own skill, not these copies."
+    if [ -f "$old" ]; then
+      awk 'NR == FNR { if (NF) synced[$1] = 1; next } !/^#/ && NF && !($1 in synced)' "$manifest" "$old"
+    fi
+    cat "$manifest"
+  } > "$work/VENDORED.new"
+  mv "$work/VENDORED.new" "$old"
+  echo "synced $# skill(s) into $target"
+fi
+exit $status
