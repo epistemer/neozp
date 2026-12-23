@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -base) base="${2:?-base needs a ref}"; shift 2 ;;
     -release) release="${2:?-release needs a tag}"; shift 2 ;;
-    -h|-help|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -h|-help|--help) sed -n '2,/^set /{/^set /!p;}' "$0"; exit 0 ;;
     --) shift; break ;;
     -*) echo "check: unknown flag $1" >&2; exit 2 ;;
     *) break ;;
