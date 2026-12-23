@@ -9,8 +9,11 @@ Gemini and agy read the same rules and no skill ships stale.
   tag.
 - `apisurface`: prints a folder's exported Go API, one sorted line per
   declaration; `check` compares two runs.
-- `arabic`: reports Arabic written by hand in a repository's files, by
-  character and by escape; `check` runs it.
+- `letters`: reports letters outside ASCII written by hand in a repository's
+  files and their names; `check` runs it. A test that needs one writes an
+  escape, `\u00e9` in Go. An Arabic letter is reported as an escape too.
+  Symbols pass, and so do two that Unicode counts as letters: µ of the units
+  and ℹ of the emoji.
 
 ## The agent files
 

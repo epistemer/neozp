@@ -20,8 +20,8 @@ type Aisle struct {
 // The shape this check exists for: names people read, typed into the code
 // once for each language.
 var Aisles = []Aisle{
-	{"tools", Text{"ru": "Инструменты", "en": "Tools"}, "Hand tools"},  // want `"Инструменты" is written per language` `"Tools" is written per language` `"Hand tools" is given as Suggest`
-	{Key: "toys", Name: Text{"en": "toys"}, Suggest: "Toys and games"}, // want `"toys" is written per language` `"Toys and games" is given as Suggest`
+	{"tools", Text{"ru": "\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b", "en": "Tools"}, "Hand tools"}, // want `"\p{Cyrillic}+" is written per language` `"Tools" is written per language` `"Hand tools" is given as Suggest`
+	{Key: "toys", Name: Text{"en": "toys"}, Suggest: "Toys and games"},                                                       // want `"toys" is written per language` `"Toys and games" is given as Suggest`
 	{Key: "garden", Suggest: "none"},
 }
 
@@ -29,8 +29,8 @@ var Aisles = []Aisle{
 var (
 	L10nTools = i18n.Key("aisle.tools", "Hand tools")
 	ErrGone   = errors.Key("errors.shop.gone", "the shelf is gone")
-	russian   = i18n.Locale{Code: "ru", NativeName: "Русский"}
-	locales   = []*i18n.Locale{{Code: "ru", NativeName: "Русский"}}
+	russian   = i18n.Locale{Code: "ru", NativeName: "\u0420\u0443\u0441\u0441\u043a\u0438\u0439"}
+	locales   = []*i18n.Locale{{Code: "ru", NativeName: "\u0420\u0443\u0441\u0441\u043a\u0438\u0439"}}
 )
 
 const reached = "the shelf is already full"
@@ -48,7 +48,7 @@ func uses(id int) *i18n.K {
 	close(id, "expired")
 	r := row{DisplayName: "Aisle", FileName: "aisle.csv"} // want `"Aisle" is given as DisplayName`
 	r.Note = "Ask the staff"                              // want `"Ask the staff" is given as Note`
-	welcome := "Добро"                                    // want `"Добро" is written in one language`
+	welcome := "\u0414\u043e\u0431\u0440\u043e"           // want `"\p{Cyrillic}+" is written in one language`
 	fmt.Println("no translation needed in a log", r, welcome)
 	_ = map[string]string{"to": "Cairo", "id": "Seven"}
 	return i18n.Static("Not built yet") // want `"Not built yet" is shown untranslated`
@@ -84,7 +84,7 @@ func shapes(r refuser) {
 	_ = map[string]string{"env": "prod", "url": "https://shop.example"}
 	_ = map[string]string{"ar_EG": "one", "en-GB": "two"} // want `"one" is written per language` `"two" is written per language`
 	// One text is one finding, however it is put together.
-	_ = i18n.Static("Добро " + "пожаловать")                  // want `"Добро пожаловать" is shown untranslated`
-	together := ("Добро " + "пожаловать")                     // want `"Добро пожаловать" is written in one language`
-	_ = Aisle{Name: Text{"en": ("Tools")}, Suggest: together} // want `"Tools" is written per language`
+	_ = i18n.Static("\u0414\u043e\u0431\u0440\u043e " + "\u043f\u043e\u0436\u0430\u043b\u043e\u0432\u0430\u0442\u044c") // want `"\p{Cyrillic}+ \p{Cyrillic}+" is shown untranslated`
+	together := ("\u0414\u043e\u0431\u0440\u043e " + "\u043f\u043e\u0436\u0430\u043b\u043e\u0432\u0430\u0442\u044c")    // want `"\p{Cyrillic}+ \p{Cyrillic}+" is written in one language`
+	_ = Aisle{Name: Text{"en": ("Tools")}, Suggest: together}                                                           // want `"Tools" is written per language`
 }

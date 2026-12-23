@@ -5,7 +5,7 @@
 //
 // It reports:
 //
-//   - a literal with letters of a script other than Latin ("Инструменты"),
+//   - a literal with letters of a script other than Latin, Cyrillic say,
 //     wherever it stands;
 //   - a literal under a language code in a map of texts by language
 //     (Text{"ar": ..., "en": "Assets"});
@@ -358,7 +358,7 @@ var (
 )
 
 // foreign reports whether v has a letter outside the Latin script. Greek is
-// left out: its letters are units and symbols (µ, Δ).
+// left out: its letters are units and symbols, as in µs.
 func foreign(v string) bool {
 	return strings.ContainsFunc(v, func(r rune) bool {
 		return unicode.IsLetter(r) && !unicode.In(r, unicode.Latin, unicode.Common, unicode.Greek)

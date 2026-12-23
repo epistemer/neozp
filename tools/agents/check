@@ -15,11 +15,11 @@
 #   3. In an app (a repository that vendors package skills), each neozp
 #      module in a go.mod is covered by the vendored skill of its package,
 #      written for that version or a later one.
-#   7. No file holds a letter, digit or mark of the Arabic script, or one
-#      written as an escape; nor does a file's name. Other languages are data
-#      that an app's admins enter, and a test makes the text it needs. Text
-#      written by hand in the code never gets translated, and an Arabic one
-#      has an English one beside it with the same fault.
+#   7. No file holds a letter outside ASCII, nor does its name. Symbols pass,
+#      and so does a letter written as an escape, but for an Arabic one. Other
+#      languages are data that an app's admins enter, and a test makes the
+#      text it needs. Text written by hand in the code never gets translated,
+#      and an Arabic one has an English one beside it with the same fault.
 # With -base REF (a pull request's base), for the repository's own skill:
 #   4. If the exported Go API changed since REF, the skill changed too.
 #   5. If CHANGELOG.md gained a release, the skill's tag line names it.
@@ -162,13 +162,13 @@ if [ -n "$vendored" ] && grep -qvxF neozp <<<"$vendored"; then
   done < "$work/requires"
 fi
 
-# 7. Arabic written by hand.
+# 7. Letters outside ASCII written by hand.
 if ! command -v go >/dev/null; then
-  fail "go is not installed, so the check for Arabic can't run"
-elif ! (cd "$here/arabic" && go build -o "$work/arabic" .); then
-  fail "can't build arabic, so the check for Arabic can't run"
+  fail "go is not installed, so the check for letters outside ASCII can't run"
+elif ! (cd "$here/letters" && go build -o "$work/letters" .); then
+  fail "can't build letters, so the check for letters outside ASCII can't run"
 else
-  "$work/arabic" "$repo" || status=1
+  "$work/letters" "$repo" || status=1
 fi
 
 # 4-6. The repository's own skill.
