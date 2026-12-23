@@ -358,7 +358,7 @@ var (
 )
 
 // foreign reports whether v has a letter outside the Latin script. Greek is
-// left out: its letters are units and symbols, as in µs.
+// left out: its letters are units and symbols, such as ohm's omega.
 func foreign(v string) bool {
 	return strings.ContainsFunc(v, func(r rune) bool {
 		return unicode.IsLetter(r) && !unicode.In(r, unicode.Latin, unicode.Common, unicode.Greek)
