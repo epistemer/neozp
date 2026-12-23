@@ -88,7 +88,7 @@ func TestLetters(t *testing.T) {
 		"past U+FFFF":        "\U00020000",
 		"the Kelvin sign":    "300 \u212a",
 	} {
-		if found := findings("a.go", "a "+s+" b"); len(found) != 1 || !strings.HasPrefix(found[0], adviceLetter) {
+		if found := findings("a.go", "a "+s+" b", false); len(found) != 1 || !strings.HasPrefix(found[0], adviceLetter) {
 			t.Errorf("%s: %q", name, found)
 		}
 	}
@@ -98,12 +98,12 @@ func TestLetters(t *testing.T) {
 		"\u2139\ufe0f", "\u26a0\ufe0f", "1\ufe0f\u20e3", "\U0001f600", "\ufeff", // emoji, a byte-order mark
 		"caf\xe9", // no UTF-8, so nobody can say which letter
 	} {
-		if found := findings("a.go", s); len(found) > 0 {
+		if found := findings("a.go", s, false); len(found) > 0 {
 			t.Errorf("%q: %q", s, found)
 		}
 	}
 	// One line with both has a finding for each.
-	if found := findings("a.go", "\u00e9 "+string(letter)); len(found) != 2 || !strings.HasPrefix(found[0], adviceArabic) {
+	if found := findings("a.go", "\u00e9 "+string(letter), false); len(found) != 2 || !strings.HasPrefix(found[0], adviceArabic) {
 		t.Errorf("both on a line: %q", found)
 	}
 }
@@ -157,11 +157,15 @@ func TestSearch(t *testing.T) {
 		"my_node_modules/a.txt":              string(letter),
 		"a folder/" + string(letter) + ".md": "nothing",
 		"caf\u00e9.sql":                      "nothing",
+		"www/ours.md":                        "caf\u00e9",
+		"www/theirs/page.md":                 "caf\u00e9 " + string(letter),
 		"names.json":                         "{\"name\": \"Fran\u00e7ais\"}",
 	}
 	good := map[string]string{
 		"README.md":                  "nothing \u2014 4 \u00b5s\n",
 		"picture.png":                "\x00" + string(letter),
+		".gitattributes":             "www/** linguist-vendored\nwww/ours.md -linguist-vendored\n",
+		"www/caf\u00e9/page.md":      "caf\u00e9",
 		"web/node_modules/chai/a.js": string(letter),
 	}
 	for _, files := range []map[string]string{bad, good} {

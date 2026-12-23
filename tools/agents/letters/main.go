@@ -13,7 +13,9 @@
 //
 // It reads the files git has, and those it would add. A picture, a font or
 // another file that isn't text is skipped, and so is node_modules: npm
-// installed what is in it.
+// installed what is in it. A fork says in .gitattributes which files it takes
+// from upstream and doesn't change, as GitHub reads it (linguist-vendored); in
+// those, only Arabic is reported.
 package main
 
 import (
@@ -64,12 +66,16 @@ func search(dir string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
+	upstream, err := vendored(dir, out)
+	if err != nil {
+		return nil, err
+	}
 	var found []string
 	for path := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		if path == "" || strings.Contains("/"+path, "/node_modules/") {
 			continue
 		}
-		for _, f := range findings("", path) {
+		for _, f := range findings("", path, upstream[path]) {
 			found = append(found, fmt.Sprintf("::error::the name of %s: %s", strconv.QuoteToASCII(path), f))
 		}
 		full := filepath.Join(dir, filepath.FromSlash(path))
@@ -88,12 +94,31 @@ func search(dir string) ([]string, error) {
 		n := 0
 		for line := range strings.Lines(text(b)) {
 			n++
-			for _, f := range findings(path, line) {
+			for _, f := range findings(path, line, upstream[path]) {
 				found = append(found, fmt.Sprintf("::error file=%s,line=%d::%s", path, n, f))
 			}
 		}
 	}
 	return found, nil
+}
+
+// vendored picks, of a list of paths that each end in a zero byte, those that
+// .gitattributes marks linguist-vendored.
+func vendored(dir string, paths []byte) (map[string]bool, error) {
+	attr := exec.Command("git", "-C", dir, "check-attr", "-z", "--stdin", "linguist-vendored")
+	attr.Stdin = bytes.NewReader(paths)
+	out, err := attr.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git check-attr: %w", err)
+	}
+	marked := map[string]bool{}
+	// A path, the attribute's name and its value, for each.
+	for f := range slices.Chunk(strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"), 3) {
+		if len(f) == 3 && (f[2] == "set" || f[2] == "true") {
+			marked[f[0]] = true
+		}
+	}
+	return marked, nil
 }
 
 // text is what a file says: UTF-32 or UTF-16 when it begins with that
@@ -126,13 +151,14 @@ func text(b []byte) string {
 }
 
 // findings says what is wrong with a text, a line of the file at path: at most
-// one finding for its Arabic and one for its other letters.
-func findings(path, s string) []string {
+// one finding for its Arabic and one for its other letters, which a file of
+// upstream's may have.
+func findings(path, s string, upstream bool) []string {
 	var out []string
 	if in := arabicIn(path, s); len(in) > 0 {
 		out = append(out, adviceArabic+": "+strings.Join(in, " "))
 	}
-	if in := lettersIn(s); len(in) > 0 {
+	if in := lettersIn(s); len(in) > 0 && !upstream {
 		out = append(out, adviceLetter+": "+strings.Join(in, " "))
 	}
 	return out

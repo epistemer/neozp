@@ -18,7 +18,8 @@
 #   7. No file holds a letter outside ASCII, nor does its name. Symbols pass,
 #      and so does a letter written as an escape, but for an Arabic one. Other
 #      languages are data that an app's admins enter, and a test makes the
-#      text it needs. Text written by hand in the code never gets translated,
+#      text it needs. In a fork, a file that .gitattributes marks as
+#      upstream's (linguist-vendored) is refused only for Arabic. Text written by hand in the code never gets translated,
 #      and an Arabic one has an English one beside it with the same fault.
 # With -base REF (a pull request's base), for the repository's own skill:
 #   4. If the exported Go API changed since REF, the skill changed too.
