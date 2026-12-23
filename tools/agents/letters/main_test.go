@@ -71,6 +71,43 @@ func TestForms(t *testing.T) {
 	}
 }
 
+// A letter outside ASCII is found as itself, and its escapes and the symbols
+// pass.
+func TestLetters(t *testing.T) {
+	for name, s := range map[string]string{
+		"Latin":              "caf\u00e9",
+		"a capital":          "\u00c9tat",
+		"a mark on a letter": "cafe\u0301",
+		"a ligature":         "\ufb01nest",
+		"full width":         "\uff42ob",
+		"small, raised":      "10\u207f",
+		"Greek":              "\u03a9",
+		"Cyrillic":           "\u0418",
+		"Hebrew":             "\u05d0",
+		"Chinese":            "\u79d8",
+		"past U+FFFF":        "\U00020000",
+		"the Kelvin sign":    "300 \u212a",
+	} {
+		if found := findings("a.go", "a "+s+" b", false); len(found) != 1 || !strings.HasPrefix(found[0], adviceLetter) {
+			t.Errorf("%s: %q", name, found)
+		}
+	}
+	for _, s := range []string{
+		"plain", `caf\u00e9`, `\U0001F600`, `&#233;`, `&eacute;`, `caf\xc3\xa9`, "caf%C3%A9", // escapes
+		"4 \u00b5s", "\u2014 \u2013 \u2026 \u00a7 \u2022 \u2192 \u00d7 \u00b0 \u20ac \u00b2 \u00bd", // symbols
+		"\u2139\ufe0f", "\u26a0\ufe0f", "1\ufe0f\u20e3", "\U0001f600", "\ufeff", // emoji, a byte-order mark
+		"caf\xe9", // no UTF-8, so nobody can say which letter
+	} {
+		if found := findings("a.go", s, false); len(found) > 0 {
+			t.Errorf("%q: %q", s, found)
+		}
+	}
+	// One line with both has a finding for each.
+	if found := findings("a.go", "\u00e9 "+string(letter), false); len(found) != 2 || !strings.HasPrefix(found[0], adviceArabic) {
+		t.Errorf("both on a line: %q", found)
+	}
+}
+
 // A style sheet's bare number is read whole, in up to six digits.
 func TestStyles(t *testing.T) {
 	for _, form := range []string{`"\%x "`, `"\%04x"`, `"\%06x"`} {
@@ -119,10 +156,16 @@ func TestSearch(t *testing.T) {
 		"docs/node_modules":                  string(letter),
 		"my_node_modules/a.txt":              string(letter),
 		"a folder/" + string(letter) + ".md": "nothing",
+		"caf\u00e9.sql":                      "nothing",
+		"www/ours.md":                        "caf\u00e9",
+		"www/theirs/page.md":                 "caf\u00e9 " + string(letter),
+		"names.json":                         "{\"name\": \"Fran\u00e7ais\"}",
 	}
 	good := map[string]string{
-		"README.md":                  "nothing\n",
+		"README.md":                  "nothing \u2014 4 \u00b5s\n",
 		"picture.png":                "\x00" + string(letter),
+		".gitattributes":             "www/** linguist-vendored\nwww/ours.md -linguist-vendored\n",
+		"www/caf\u00e9/page.md":      "caf\u00e9",
 		"web/node_modules/chai/a.js": string(letter),
 	}
 	for _, files := range []map[string]string{bad, good} {

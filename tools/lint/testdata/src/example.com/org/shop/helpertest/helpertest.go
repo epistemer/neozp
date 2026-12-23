@@ -5,4 +5,4 @@ const Aisle = "tools"
 
 type Shelf struct{ Aisle, Name string }
 
-var Shelves = []Shelf{{Aisle, "Hand tools"}, {"toys", "Игрушки"}}
+var Shelves = []Shelf{{Aisle, "Hand tools"}, {"toys", "\u0418\u0433\u0440\u0443\u0448\u043a\u0438"}}

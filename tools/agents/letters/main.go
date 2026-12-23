@@ -1,13 +1,21 @@
-// Command arabic reports every Arabic letter, digit or mark written by hand in
-// a git repository, in any file and in the files' names, also one written as
-// an escape. tools/agents/check runs it. It exits 1 when it finds one and 2
-// when it can't look.
+// Command letters reports every letter outside ASCII written by hand in a git
+// repository, in any file and in the files' names. tools/agents/check runs it.
+// It exits 1 when it finds one and 2 when it can't look.
 //
-//	arabic DIR
+//	letters DIR
+//
+// A letter is what Unicode calls one, and so is a mark that combines with one.
+// Arabic digits and marks count too. Symbols pass: a dash, §, • or →, and the
+// two that Unicode has among its letters, µ of the units and ℹ of the emoji.
+//
+// A letter may be written as an escape, such as \u00e9 in Go or &#233; in a
+// page, for a test that needs one. An Arabic one may not: a test makes it.
 //
 // It reads the files git has, and those it would add. A picture, a font or
 // another file that isn't text is skipped, and so is node_modules: npm
-// installed what is in it.
+// installed what is in it. A fork says in .gitattributes which files it takes
+// from upstream and doesn't change, as GitHub reads it (linguist-vendored); in
+// those, only Arabic is reported.
 package main
 
 import (
@@ -27,16 +35,20 @@ import (
 	"unicode/utf8"
 )
 
-const advice = "Arabic written by hand; a test makes the text it needs, and people enter the rest in the running app"
+// What to do about a letter, and about an Arabic one, its escape too.
+const (
+	adviceLetter = "a letter outside ASCII written by hand; a test writes an escape such as \\u00e9, a page &#233;, and people enter other languages in the running app"
+	adviceArabic = "Arabic written by hand; a test makes the text it needs, and people enter the rest in the running app"
+)
 
 func main() {
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: arabic DIR")
+		fmt.Fprintln(os.Stderr, "usage: letters DIR")
 		os.Exit(2)
 	}
 	found, err := search(os.Args[1])
 	if err != nil {
-		fmt.Printf("::error::the check for Arabic can't run: %v\n", err)
+		fmt.Printf("::error::the check for letters outside ASCII can't run: %v\n", err)
 		os.Exit(2)
 	}
 	for _, f := range found {
@@ -54,13 +66,17 @@ func search(dir string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
+	upstream, err := vendored(dir, out)
+	if err != nil {
+		return nil, err
+	}
 	var found []string
 	for path := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		if path == "" || strings.Contains("/"+path, "/node_modules/") {
 			continue
 		}
-		if in := arabicIn("", path); len(in) > 0 {
-			found = append(found, fmt.Sprintf("::error::the name of %s: %s: %s", strconv.QuoteToASCII(path), advice, strings.Join(in, " ")))
+		for _, f := range findings("", path, upstream[path]) {
+			found = append(found, fmt.Sprintf("::error::the name of %s: %s", strconv.QuoteToASCII(path), f))
 		}
 		full := filepath.Join(dir, filepath.FromSlash(path))
 		switch info, err := os.Lstat(full); {
@@ -78,12 +94,31 @@ func search(dir string) ([]string, error) {
 		n := 0
 		for line := range strings.Lines(text(b)) {
 			n++
-			if in := arabicIn(path, line); len(in) > 0 {
-				found = append(found, fmt.Sprintf("::error file=%s,line=%d::%s: %s", path, n, advice, strings.Join(in, " ")))
+			for _, f := range findings(path, line, upstream[path]) {
+				found = append(found, fmt.Sprintf("::error file=%s,line=%d::%s", path, n, f))
 			}
 		}
 	}
 	return found, nil
+}
+
+// vendored picks, of a list of paths that each end in a zero byte, those that
+// .gitattributes marks linguist-vendored.
+func vendored(dir string, paths []byte) (map[string]bool, error) {
+	attr := exec.Command("git", "-C", dir, "check-attr", "-z", "--stdin", "linguist-vendored")
+	attr.Stdin = bytes.NewReader(paths)
+	out, err := attr.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git check-attr: %w", err)
+	}
+	marked := map[string]bool{}
+	// A path, the attribute's name and its value, for each.
+	for f := range slices.Chunk(strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"), 3) {
+		if len(f) == 3 && (f[2] == "set" || f[2] == "true") {
+			marked[f[0]] = true
+		}
+	}
+	return marked, nil
 }
 
 // text is what a file says: UTF-32 or UTF-16 when it begins with that
@@ -113,6 +148,44 @@ func text(b []byte) string {
 		return ""
 	}
 	return string(b)
+}
+
+// findings says what is wrong with a text, a line of the file at path: at most
+// one finding for its Arabic and one for its other letters, which a file of
+// upstream's may have.
+func findings(path, s string, upstream bool) []string {
+	var out []string
+	if in := arabicIn(path, s); len(in) > 0 {
+		out = append(out, adviceArabic+": "+strings.Join(in, " "))
+	}
+	if in := lettersIn(s); len(in) > 0 && !upstream {
+		out = append(out, adviceLetter+": "+strings.Join(in, " "))
+	}
+	return out
+}
+
+// lettersIn lists the letters of a text that are neither ASCII nor Arabic,
+// each by its number.
+func lettersIn(s string) []string {
+	var out []string
+	for _, r := range s {
+		if r > unicode.MaxASCII && unicode.In(r, unicode.L, unicode.M) && !unicode.Is(symbols, r) && !isArabic(r) {
+			out = append(out, fmt.Sprintf("%U", r))
+		}
+	}
+	return out
+}
+
+// symbols are what Unicode has among its letters and marks, and nobody reads
+// as one: the sign of a unit, and the parts of an emoji.
+var symbols = &unicode.RangeTable{
+	R16: []unicode.Range16{
+		{Lo: 0xb5, Hi: 0xb5, Stride: 1},     // µ, micro
+		{Lo: 0x20e3, Hi: 0x20e3, Stride: 1}, // the frame of a key
+		{Lo: 0x2139, Hi: 0x2139, Stride: 1}, // ℹ, information
+		{Lo: 0xfe00, Hi: 0xfe0f, Stride: 1}, // which form of the symbol before it
+	},
+	LatinOffset: 1,
 }
 
 // arabicIn lists the Arabic characters of a text, a line of the file at path,
@@ -146,7 +219,7 @@ func arabicIn(path, s string) []string {
 }
 
 // bare is a character by its number alone, as a style sheet writes it, in up
-// to six digits, and SQL's U&” in four. Elsewhere the same text is a byte in
+// to six digits, and SQL's U& texts in four. Elsewhere the same text is a byte in
 // octal, or a form feed and a word, so only these places are read for it.
 var (
 	bare       = regexp.MustCompile(`\\[0-9a-fA-F]{3,6}`)
