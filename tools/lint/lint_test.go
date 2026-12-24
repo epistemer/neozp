@@ -28,6 +28,20 @@ func TestDeclKeys(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), declkeys.Analyzer, "example.com/org/shop/declkeys")
 }
 
+// A key is known that no package in reach declares, as in a run of neozp-lint.
+// Declaring a value of a type of one's own with the same text repeats nothing.
+func TestDeclKeysOfPackagesOutOfReach(t *testing.T) {
+	was := declkeys.Known
+	defer func() { declkeys.Known = was }()
+	declkeys.Known = map[string]string{
+		"orders.delete": "routes.PermOrdersDelete (access.Permission)",
+		"orders.pack":   "routes.PermOrdersPack (access.Permission)",
+		// The whole program's keys hold the package's own as well.
+		"errors.shop.near": "declkeysfar.ErrNear (errors.Key)",
+	}
+	analysistest.Run(t, analysistest.TestData(), declkeys.Analyzer, "example.com/org/shop/declkeysfar")
+}
+
 func TestMapKeys(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), mapkeys.Analyzer, "example.com/org/shop/mapkeys")
 }
