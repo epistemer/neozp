@@ -76,6 +76,9 @@ go run github.com/epistemer/neozp/tools/lint/cmd/neozp-lint@latest -C . -baselin
   removing findings, and review the diff like code; never add lines by hand.
 - A pull request that takes a newer version of the checks adds its findings to
   the baseline once. Give each group of them an issue, or they stay.
+- One baseline serves a build with a tag and one without
+  (`GOFLAGS=-tags=demo`). The lines of a file that is there and that the build
+  leaves out are neither used nor gone, and `-write` keeps them.
 - `-only enumlit,sqlwords` runs some of the checks. With `-baseline` it
   judges only those checks' lines; `-write` with `-only` is refused, since it
   would drop the others' lines.

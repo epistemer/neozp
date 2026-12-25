@@ -10,7 +10,9 @@
 // after removing findings, and review its diff like code. A baseline line
 // is file, check and message, separated by tabs, with how many times that
 // message appears in that file; it holds no line numbers, so moving code
-// does not touch it.
+// does not touch it. The lines of a file that is there and that the run
+// doesn't read, since its build leaves it out, are neither used nor gone, and
+// -write keeps them: one file serves the builds with a tag and those without.
 //
 // Tests are left out. With -tests the run reads them and nothing else, by the
 // checks where text in a test is as wrong as in the code (enumlit, sqlwords,
@@ -125,7 +127,7 @@ func run(dir, baseline string, write bool, only string, tests bool, patterns []s
 			}
 		}
 	}
-	findings, err := Lint(abs, analyzers, tests, patterns)
+	findings, files, err := lint(abs, analyzers, tests, patterns)
 	if err != nil {
 		return 0, err
 	}
@@ -136,13 +138,21 @@ func run(dir, baseline string, write bool, only string, tests bool, patterns []s
 		if only != "" {
 			return 0, fmt.Errorf("-write with -only would drop the other checks' baseline lines; write with every check")
 		}
-		return 0, writeBaseline(baseline, findings)
+		unread := map[string]int{}
+		if _, err := os.Stat(baseline); err == nil {
+			if unread, err = readBaseline(baseline); err != nil {
+				return 0, err
+			}
+			maps.DeleteFunc(unread, func(k string, _ int) bool { return !leftOut(abs, files, k) })
+		}
+		return 0, writeBaseline(baseline, findings, unread)
 	}
 	allowed := map[string]int{}
 	if baseline != "" {
 		if allowed, err = readBaseline(baseline); err != nil {
 			return 0, err
 		}
+		maps.DeleteFunc(allowed, func(k string, _ int) bool { return leftOut(abs, files, k) })
 	}
 	if only != "" {
 		// Lines of the checks that did not run are neither stale nor used.
@@ -175,10 +185,27 @@ func run(dir, baseline string, write bool, only string, tests bool, patterns []s
 	return 0, nil
 }
 
+// leftOut reports whether a line of the baseline is of a file that is there and
+// that the run didn't read.
+func leftOut(dir string, read map[string]bool, key string) bool {
+	file, _, _ := strings.Cut(key, "\t")
+	if read[file] {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file)))
+	return err == nil
+}
+
 // Lint runs the analyzers over the packages that patterns name in dir and
 // returns their findings, sorted: those in the tests if tests, else those in
 // the rest.
 func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []string) ([]Finding, error) {
+	findings, _, err := lint(dir, analyzers, tests, patterns)
+	return findings, err
+}
+
+// lint is Lint, with the files that it read, relative to dir.
+func lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []string) ([]Finding, map[string]bool, error) {
 	enums.Tests = tests
 	asked := analyzers
 	if slices.Contains(asked, budget.Analyzer) {
@@ -188,7 +215,7 @@ func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []str
 	cfg := &packages.Config{Mode: packages.LoadAllSyntax, Dir: dir, Tests: tests}
 	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var loadErrs []string
 	packages.Visit(pkgs, nil, func(p *packages.Package) {
@@ -197,12 +224,16 @@ func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []str
 		}
 	})
 	if len(loadErrs) > 0 {
-		return nil, fmt.Errorf("packages do not load:\n%s", strings.Join(loadErrs, "\n"))
+		return nil, nil, fmt.Errorf("packages do not load:\n%s", strings.Join(loadErrs, "\n"))
 	}
 	// Every package of the run declares values for every other, so
 	// enumlit, sqlwords and strfields see a value declared in a package
 	// that the checked package does not import.
+	files := map[string]bool{}
 	for _, root := range pkgs {
+		for _, name := range root.GoFiles {
+			files[within(dir, name)] = true
+		}
 		prefix := enums.ModulePrefix(root.PkgPath)
 		packages.Visit([]*packages.Package{root}, nil, func(p *packages.Package) {
 			if p.Types != nil && enums.InModule(p.PkgPath, prefix) {
@@ -215,7 +246,7 @@ func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []str
 		// second sees keys from packages a package does not import.
 		first, err := checker.Analyze([]*analysis.Analyzer{declkeys.Analyzer}, pkgs, nil)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for act := range first.All() {
 			for _, pf := range act.AllPackageFacts() {
@@ -228,7 +259,7 @@ func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []str
 	}
 	graph, err := checker.Analyze(analyzers, pkgs, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []Finding
 	for act := range graph.All() {
@@ -236,7 +267,7 @@ func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []str
 			continue
 		}
 		if act.Err != nil {
-			return nil, fmt.Errorf("%s on %s: %v", act.Analyzer.Name, act.Package.PkgPath, act.Err)
+			return nil, nil, fmt.Errorf("%s on %s: %v", act.Analyzer.Name, act.Package.PkgPath, act.Err)
 		}
 		for _, d := range act.Diagnostics {
 			pos := act.Package.Fset.Position(d.Pos)
@@ -264,7 +295,7 @@ func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []str
 		}
 		return a.Check < b.Check
 	})
-	return out, nil
+	return out, files, nil
 }
 
 // withoutCounted leaves out budget's findings where another check reports the
@@ -287,12 +318,17 @@ func withoutCounted(all []Finding) []Finding {
 	})
 }
 
-func finding(dir string, pos token.Position, check, msg string) Finding {
-	rel, err := filepath.Rel(dir, pos.Filename)
+// within is a file's name relative to dir.
+func within(dir, name string) string {
+	rel, err := filepath.Rel(dir, name)
 	if err != nil {
-		rel = pos.Filename
+		rel = name
 	}
-	return Finding{File: filepath.ToSlash(rel), Line: pos.Line, Col: pos.Column, Check: check, Message: msg, Key: msg}
+	return filepath.ToSlash(rel)
+}
+
+func finding(dir string, pos token.Position, check, msg string) Finding {
+	return Finding{File: within(dir, pos.Filename), Line: pos.Line, Col: pos.Column, Check: check, Message: msg, Key: msg}
 }
 
 // Compare returns the findings the baseline does not allow, and the
@@ -348,8 +384,8 @@ func readBaseline(path string) (map[string]int, error) {
 	return out, sc.Err()
 }
 
-func writeBaseline(path string, findings []Finding) error {
-	counts := map[string]int{}
+// writeBaseline writes the findings, and the lines that it is given.
+func writeBaseline(path string, findings []Finding, counts map[string]int) error {
 	for _, f := range findings {
 		counts[f.key()]++
 	}

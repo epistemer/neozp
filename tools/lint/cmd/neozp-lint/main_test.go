@@ -310,3 +310,49 @@ var state shop.State = "open"
 		t.Error("budget read the tests")
 	}
 }
+
+// One baseline serves a build with a tag and one without: each leaves the lines
+// of the files that it doesn't have.
+func TestFilesThatTheBuildLeavesOut(t *testing.T) {
+	dir := module(t)
+	demo := filepath.Join(dir, "demo.go")
+	if err := os.WriteFile(demo, []byte("//go:build demo\n\npackage shop\n\nfunc demoOpen(s string) bool { return s == \"open\" }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(dir, "lint.baseline")
+	lint := func(flags string, write bool) int {
+		t.Helper()
+		t.Setenv("GOFLAGS", flags)
+		code, err := run(dir, base, write, "", false, []string{"./..."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	lines := func() int {
+		all, err := readBaseline(base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(all)
+	}
+	lint("-tags=demo", true)
+	if n := lines(); n != 2 {
+		t.Fatalf("%d lines with the demo, want 2", n)
+	}
+	if code := lint("", false); code != 0 {
+		t.Error("the build without the demo doesn't pass")
+	}
+	if lint("", true); lines() != 2 {
+		t.Errorf("written without the demo, %d lines are left, want 2", lines())
+	}
+	if err := os.Remove(demo); err != nil {
+		t.Fatal(err)
+	}
+	if code := lint("", false); code != 1 {
+		t.Error("the lines of a file that is gone pass")
+	}
+	if lint("", true); lines() != 1 {
+		t.Errorf("written once the file is gone, %d lines are left, want 1", lines())
+	}
+}
