@@ -1,9 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/epistemer/neozp/tools/lint/budget"
@@ -34,7 +37,7 @@ func module(t *testing.T) string {
 
 func TestLintFindsAndBaselineAllows(t *testing.T) {
 	dir := module(t)
-	findings, err := Lint(dir, Analyzers, []string{"./..."})
+	findings, err := Lint(dir, Analyzers, false, []string{"./..."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,17 +45,17 @@ func TestLintFindsAndBaselineAllows(t *testing.T) {
 		t.Fatalf("findings = %+v", findings)
 	}
 	base := filepath.Join(dir, "lint.baseline")
-	if code, err := run(dir, base, true, "", []string{"./..."}); err != nil || code != 0 {
+	if code, err := run(dir, base, true, "", false, []string{"./..."}); err != nil || code != 0 {
 		t.Fatalf("write: %d %v", code, err)
 	}
-	if code, err := run(dir, base, false, "", []string{"./..."}); err != nil || code != 0 {
+	if code, err := run(dir, base, false, "", false, []string{"./..."}); err != nil || code != 0 {
 		t.Fatalf("with baseline: %d %v", code, err)
 	}
 	// A second copy of the finding is new.
 	if err := os.WriteFile(filepath.Join(dir, "more.go"), []byte("package shop\n\nfunc IsOpenToo(s string) bool { return s == \"open\" }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, err := run(dir, base, false, "", []string{"./..."}); err != nil || code != 1 {
+	if code, err := run(dir, base, false, "", false, []string{"./..."}); err != nil || code != 1 {
 		t.Fatalf("new finding: %d %v", code, err)
 	}
 	// Fixing both leaves the baseline stale, which fails until it shrinks.
@@ -60,7 +63,7 @@ func TestLintFindsAndBaselineAllows(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "shop.go"), []byte("package shop\n\ntype State string\n\nconst Open State = \"open\"\n\nfunc IsOpen(s State) bool { return s == Open }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, err := run(dir, base, false, "", []string{"./..."}); err != nil || code != 1 {
+	if code, err := run(dir, base, false, "", false, []string{"./..."}); err != nil || code != 1 {
 		t.Fatalf("stale baseline: %d %v", code, err)
 	}
 }
@@ -79,7 +82,7 @@ func TestValuesFromPackagesNotImported(t *testing.T) {
 	write("go.mod", "module example.com/org/shop\n\ngo 1.27\n")
 	write("pay/pay.go", "package pay\n\ntype State string\n\nconst Sent State = \"sent\"\n")
 	write("move/move.go", "package move\n\nfunc Side(mine bool) string {\n\tdir := \"received\"\n\tif mine {\n\t\tdir = \"sent\"\n\t}\n\treturn dir\n}\n")
-	findings, err := Lint(dir, Analyzers, []string{"./..."})
+	findings, err := Lint(dir, Analyzers, false, []string{"./..."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +124,7 @@ var _ = refuse(AisleTools, "a shelf holds %d% of an aisle")
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	findings, err := Lint(dir, Analyzers, []string{"./..."})
+	findings, err := Lint(dir, Analyzers, false, []string{"./..."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +147,7 @@ func TestCompareCounts(t *testing.T) {
 }
 
 func TestOnlyUnknownCheck(t *testing.T) {
-	if _, err := run(module(t), "", false, "nope", []string{"./..."}); err == nil {
+	if _, err := run(module(t), "", false, "nope", false, []string{"./..."}); err == nil {
 		t.Fatal("want an error for an unknown check")
 	}
 	var _ []*analysis.Analyzer = Analyzers
@@ -155,16 +158,16 @@ func TestOnlyUnknownCheck(t *testing.T) {
 func TestOnlyWithBaseline(t *testing.T) {
 	dir := module(t)
 	base := filepath.Join(dir, "lint.baseline")
-	if code, err := run(dir, base, true, "", []string{"./..."}); err != nil || code != 0 {
+	if code, err := run(dir, base, true, "", false, []string{"./..."}); err != nil || code != 0 {
 		t.Fatalf("write: %d %v", code, err)
 	}
-	if code, err := run(dir, base, false, "sqlwords", []string{"./..."}); err != nil || code != 0 {
+	if code, err := run(dir, base, false, "sqlwords", false, []string{"./..."}); err != nil || code != 0 {
 		t.Errorf("-only sqlwords with a baseline of enumlit lines: %d %v, want 0", code, err)
 	}
-	if code, err := run(dir, base, false, "enumlit", []string{"./..."}); err != nil || code != 0 {
+	if code, err := run(dir, base, false, "enumlit", false, []string{"./..."}); err != nil || code != 0 {
 		t.Errorf("-only enumlit: %d %v, want 0", code, err)
 	}
-	if _, err := run(dir, base, true, "enumlit", []string{"./..."}); err == nil {
+	if _, err := run(dir, base, true, "enumlit", false, []string{"./..."}); err == nil {
 		t.Error("-write with -only was allowed")
 	}
 }
@@ -198,11 +201,11 @@ func TestStrFieldsBaselineKeepsTheLiteral(t *testing.T) {
 	write("go.mod", "module example.com/org/shop\n\ngo 1.27\n")
 	write("shop.go", "package shop\n\ntype P struct{ Kind string }\n\nfunc a(p P) bool { return p.Kind == \"refund\" }\n")
 	base := filepath.Join(dir, "lint.baseline")
-	if code, err := run(dir, base, true, "", []string{"./..."}); err != nil || code != 0 {
+	if code, err := run(dir, base, true, "", false, []string{"./..."}); err != nil || code != 0 {
 		t.Fatalf("write: %d %v", code, err)
 	}
 	write("shop.go", "package shop\n\ntype P struct{ Kind string }\n\nfunc a(p P) bool { return p.Kind == \"sale\" }\n")
-	if code, err := run(dir, base, false, "", []string{"./..."}); err != nil || code != 1 {
+	if code, err := run(dir, base, false, "", false, []string{"./..."}); err != nil || code != 1 {
 		t.Errorf("another literal under the old line: %d %v, want 1", code, err)
 	}
 }
@@ -234,7 +237,7 @@ var _ = Aisle{Suggest: ("Toys and games"), Key: "toys"}
 		{[]*analysis.Analyzer{budget.Analyzer}, map[string]int{"budget": 1}},
 		{[]*analysis.Analyzer{budget.Analyzer, enumlit.Analyzer}, map[string]int{"budget": 1, "enumlit": 1}},
 	} {
-		findings, err := Lint(dir, c.only, []string{"./..."})
+		findings, err := Lint(dir, c.only, false, []string{"./..."})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -245,5 +248,65 @@ var _ = Aisle{Suggest: ("Toys and games"), Key: "toys"}
 		if !maps.Equal(got, c.want) {
 			t.Errorf("findings by check = %v, want %v: %+v", got, c.want, findings)
 		}
+	}
+}
+
+// With -tests the tests are read, those inside a package and those outside it,
+// and the code isn't. A test's request stays as a client writes it, and so do
+// the words that a person types.
+func TestOfTests(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const key = "github.com/epistemer/errors"
+	write("errors/go.mod", "module "+key+"\n\ngo 1.27\n")
+	write("errors/errors.go", "package errors\n\ntype K struct{ Text string }\n\nfunc Key(key, text string) K { return K{text} }\n")
+	write("go.mod", "module example.com/org/shop\n\ngo 1.27\n\nrequire "+key+" v0.0.0\n\nreplace "+key+" => ./errors\n")
+	write("shop.go", shop)
+	write("till/till.go", "package till\n\nimport \""+key+"\"\n\nvar (\n\tErrShut = errors.Key(\"errors.till.shut\", \"the till is shut\")\n\tErrFull = errors.Key(\"errors.till.full\", \"Full\")\n\tErrFor = errors.Key(\"errors.till.for\", \"%s: %s\")\n)\n\nvar was = \"the till is shut\"\n")
+	write("in_test.go", `package shop
+
+var state, page = "", "the till is shut"
+
+var open = state == "open"
+
+var request = map[string]any{"state": "open", "reason": "Too late"}
+
+func sell(reason string) string { return reason }
+
+var _ = sell("Full") + sell("%s: %s") + sell("the till is shut today")
+`)
+	write("out_test.go", `package shop_test
+
+import "example.com/org/shop"
+
+var state shop.State = "open"
+`)
+	findings, err := Lint(dir, ofTests, true, []string{"./..."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range findings {
+		got = append(got, fmt.Sprintf("%s:%d %s %s", f.File, f.Line, f.Check, f.Key))
+	}
+	if want := []string{
+		`in_test.go:3 declkeys "the till is shut" copies a declared text`,
+		`in_test.go:5 enumlit "open" compared as a plain string`,
+		`out_test.go:5 enumlit "open" used as example.com/org/shop.State; use its declared constant`,
+	}; !slices.Equal(got, want) {
+		t.Errorf("findings in the tests:\n%s", strings.Join(got, "\n"))
+	}
+	if findings, err = Lint(dir, ofTests, false, []string{"./..."}); err != nil || len(findings) != 1 || findings[0].File != "shop.go" {
+		t.Errorf("findings in the code after that: %+v %v", findings, err)
+	}
+	if _, err := run(dir, "", false, "budget", true, []string{"./..."}); err == nil {
+		t.Error("budget read the tests")
 	}
 }

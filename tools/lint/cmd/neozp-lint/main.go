@@ -1,8 +1,8 @@
-// Command neozp-lint runs neozp's literal checks (enumlit, sqlwords,
-// declkeys, mapkeys, idparams, strfields, plainconsts, i18ntext, budget)
-// over a module, against a baseline.
+// Command neozp-lint runs neozp's checks (enumlit, sqlwords, declkeys,
+// mapkeys, idparams, strfields, plainconsts, i18ntext, faults, budget) over a
+// module, against a baseline.
 //
-//	neozp-lint [-C dir] [-baseline file] [-write] [-only list] [packages]
+//	neozp-lint [-C dir] [-tests] [-baseline file] [-write] [-only list] [packages]
 //
 // Without -baseline every finding fails. With it, the findings the file
 // lists are allowed, a new one fails the run, and so does a listed one that
@@ -11,6 +11,10 @@
 // is file, check and message, separated by tabs, with how many times that
 // message appears in that file; it holds no line numbers, so moving code
 // does not touch it.
+//
+// Tests are left out. With -tests the run reads them and nothing else, by the
+// checks where text in a test is as wrong as in the code (enumlit, sqlwords,
+// declkeys, idparams, strfields), so it takes a baseline of its own.
 package main
 
 import (
@@ -18,6 +22,7 @@ import (
 	"flag"
 	"fmt"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +33,7 @@ import (
 	"github.com/epistemer/neozp/tools/lint/budget"
 	"github.com/epistemer/neozp/tools/lint/declkeys"
 	"github.com/epistemer/neozp/tools/lint/enumlit"
+	"github.com/epistemer/neozp/tools/lint/faults"
 	"github.com/epistemer/neozp/tools/lint/i18ntext"
 	"github.com/epistemer/neozp/tools/lint/idparams"
 	"github.com/epistemer/neozp/tools/lint/internal/enums"
@@ -41,12 +47,19 @@ import (
 )
 
 // Analyzers are the checks neozp-lint runs.
-var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer, strfields.Analyzer, plainconsts.Analyzer, i18ntext.Analyzer, budget.Analyzer}
+var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer, strfields.Analyzer, plainconsts.Analyzer, i18ntext.Analyzer, faults.Analyzer, budget.Analyzer}
+
+// ofTests are the checks that a run with -tests has. The others stay out: a
+// test writes a request as a client writes it, or it proves nothing about the
+// request, the names and reasons in it are what a person typed, and every
+// other literal of a test is its own.
+var ofTests = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, idparams.Analyzer, strfields.Analyzer}
 
 func main() {
 	dir := flag.String("C", ".", "run in this module directory")
 	baseline := flag.String("baseline", "", "file listing the findings that are allowed")
 	write := flag.Bool("write", false, "write the current findings to -baseline instead of checking")
+	tests := flag.Bool("tests", false, "read the tests, and nothing else, by the checks that apply to them")
 	only := flag.String("only", "", "comma-separated checks to run (default: all)")
 	for _, a := range Analyzers {
 		a.Flags.VisitAll(func(f *flag.Flag) {
@@ -58,7 +71,7 @@ func main() {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
-	code, err := run(*dir, *baseline, *write, *only, patterns)
+	code, err := run(*dir, *baseline, *write, *only, *tests, patterns)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "neozp-lint:", err)
 		os.Exit(2)
@@ -85,27 +98,34 @@ type Finding struct {
 
 func (f Finding) key() string { return f.File + "\t" + f.Check + "\t" + f.Key }
 
-func run(dir, baseline string, write bool, only string, patterns []string) (int, error) {
+func run(dir, baseline string, write bool, only string, tests bool, patterns []string) (int, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return 0, err
 	}
-	analyzers := Analyzers
+	all := Analyzers
+	if tests {
+		all = ofTests
+	}
+	analyzers := all
 	if only != "" {
 		analyzers = nil
 		for _, n := range strings.Split(only, ",") {
 			found := false
-			for _, a := range Analyzers {
+			for _, a := range all {
 				if a.Name == strings.TrimSpace(n) {
 					analyzers, found = append(analyzers, a), true
 				}
 			}
 			if !found {
+				if tests && slices.ContainsFunc(Analyzers, func(a *analysis.Analyzer) bool { return a.Name == strings.TrimSpace(n) }) {
+					return 0, fmt.Errorf("the check %q reads no tests", n)
+				}
 				return 0, fmt.Errorf("no check named %q", n)
 			}
 		}
 	}
-	findings, err := Lint(abs, analyzers, patterns)
+	findings, err := Lint(abs, analyzers, tests, patterns)
 	if err != nil {
 		return 0, err
 	}
@@ -156,14 +176,16 @@ func run(dir, baseline string, write bool, only string, patterns []string) (int,
 }
 
 // Lint runs the analyzers over the packages that patterns name in dir and
-// returns their findings, sorted.
-func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Finding, error) {
+// returns their findings, sorted: those in the tests if tests, else those in
+// the rest.
+func Lint(dir string, analyzers []*analysis.Analyzer, tests bool, patterns []string) ([]Finding, error) {
+	enums.Tests = tests
 	asked := analyzers
 	if slices.Contains(asked, budget.Analyzer) {
 		// budget reports what no other check does, so the others run too.
 		analyzers = Analyzers
 	}
-	cfg := &packages.Config{Mode: packages.LoadAllSyntax, Dir: dir, Tests: false}
+	cfg := &packages.Config{Mode: packages.LoadAllSyntax, Dir: dir, Tests: tests}
 	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
 		return nil, err
@@ -198,9 +220,8 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 		for act := range first.All() {
 			for _, pf := range act.AllPackageFacts() {
 				if k, ok := pf.Fact.(*declkeys.Keys); ok {
-					for key, h := range k.M {
-						declkeys.Known[key] = h
-					}
+					maps.Copy(declkeys.Known, k.M)
+					maps.Copy(declkeys.KnownTexts, k.Texts)
 				}
 			}
 		}
