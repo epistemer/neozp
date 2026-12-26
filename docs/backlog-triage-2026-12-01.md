@@ -45,7 +45,7 @@ something as open, fixed in the PRs named under "What changed".
 | Entry | Class | Evidence |
 |---|---|---|
 | "Needs review" for stale translations | A | "Open: whether every source change should trigger a review": a design question, and a new state in the record |
-| Plural forms | A | a plural key kind; "zp has no counted text yet" |
+| Plural forms | A | a plural key kind; no app has counted text yet |
 | Locale-aware numbers and dates | A | "the locale record would also hold its numbering system and date patterns" |
 | Translation files in the repository | A | committed files applied at startup: new inputs and a rule for which value wins |
 | Import and export | A | formats and an import rule |
