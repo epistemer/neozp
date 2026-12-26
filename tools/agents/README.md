@@ -4,7 +4,7 @@ Keeps every neozp repository's agent files and skills in step, so Claude,
 Gemini and agy read the same rules and no skill ships stale.
 
 - `check`: run in CI by every neozp package and app (see its header for the
-  seven checks). Locally: `../neozp/tools/agents/check` from a checkout,
+  eight checks). Locally: `../neozp/tools/agents/check` from a checkout,
   `-base origin/main` to check a branch, `-release vX.Y.Z` before pushing a
   tag.
 - `apisurface`: prints a folder's exported Go API, one sorted line per
@@ -15,6 +15,16 @@ Gemini and agy read the same rules and no skill ships stale.
   Symbols pass, and so do two that Unicode counts as letters: µ of the units
   and ℹ of the emoji. A fork marks the files it takes unchanged from upstream
   with `linguist-vendored` in `.gitattributes`: those are read only for Arabic.
+- `names`: looks for the names of private apps (rule 8) in a repository, its
+  branch, its new commit messages and its pull request's text; `check` runs
+  it. The names are never here: they come from the secret
+  `NEOZP_PRIVATE_NAMES` in CI, and from `$NEOZP_PRIVATE_NAMES` or the file
+  `neozp/private-names` in your configuration folder (`~/.config` on Linux)
+  elsewhere. The private app's repository says how to fill it. A push is public
+  at once, so run it before: `check -base origin/main` on the branch, and
+  `(cd ../neozp/tools/agents/names && go run . -text) < body.md` on a text you
+  are about to post. GitHub gives a fork's pull request no secrets, so there it
+  says that nobody looked.
 
 ## The agent files
 
