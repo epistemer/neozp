@@ -21,14 +21,19 @@
 #      text it needs. In a fork, a file that .gitattributes marks as
 #      upstream's (linguist-vendored) is refused only for Arabic. Text written by hand in the code never gets translated,
 #      and an Arabic one has an English one beside it with the same fault.
-#   8. The repository's own skill names only API its packages declare:
+#   8. No file, path, branch, new commit message or pull request text holds a
+#      private app's name (rule 8), for whoever has a list of such names:
+#      $NEOZP_PRIVATE_NAMES, or neozp/private-names in the user's configuration
+#      folder (tools/agents/names says what it looks like). Without a list it
+#      says that nobody looked.
+#   9. The repository's own skill names only API its packages declare:
 #      every pkg.Name (pkg one of the repository's package names) and
 #      Type.Name (Type one of its types) in the skill's text must exist
 #      (apisurface -unknown). Names that aren't this repository's API, such
 #      as an app's own package of the same name or a name kept for an older
 #      release, go in .claude/skills/NAMES-IGNORE, one a line with a reason
 #      after "#"; "pkg.*" ignores a whole qualifier.
-#   9. No SKILL.md lies outside .claude/skills and .agents/skills unless
+#  10. No SKILL.md lies outside .claude/skills and .agents/skills unless
 #      .claude/skills/COPIES lists it, and each listed copy matches
 #      .claude/skills/<its folder's name>/SKILL.md.
 # With -base REF (a pull request's base), for the repository's own skill:
@@ -182,7 +187,16 @@ else
   "$work/letters" "$repo" || status=1
 fi
 
-# 9. Stray copies of a skill.
+# 8. Names that stay private.
+if ! command -v go >/dev/null; then
+  fail "go is not installed, so the check for private names can't run"
+elif ! (cd "$here/names" && go build -o "$work/names" .); then
+  fail "can't build names, so the check for private names can't run"
+else
+  "$work/names" ${base:+-base "$base"} "$repo" || status=1
+fi
+
+# 10. Stray copies of a skill.
 copies=""
 [ -f "$repo/.claude/skills/COPIES" ] && copies=$(awk '!/^#/ && NF {print $1}' "$repo/.claude/skills/COPIES")
 while IFS= read -r f; do
@@ -202,7 +216,7 @@ while IFS= read -r f; do
   fi
 done <<<"$copies"
 
-# 4-6 and 8. The repository's own skill.
+# 4-6 and 9. The repository's own skill.
 pkgs=()
 for n in "${own[@]+"${own[@]}"}"; do
   [ "$n" = neozp ] || pkgs+=("$n")
