@@ -19,6 +19,7 @@ import (
 	"go/types"
 	"strconv"
 
+	"github.com/epistemer/neozp/tools/lint/internal/enums"
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 )
@@ -110,7 +111,7 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -126,7 +127,7 @@ func run(pass *analysis.Pass) (any, error) {
 				return true
 			}
 			if h, ok := all[v]; ok {
-				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: lit.Value + " repeats a declared key",
+				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: lit.Value + " repeats a declared key",
 					Message: fmt.Sprintf("%s repeats the key declared by %s; use the declared value", lit.Value, h)})
 			}
 			return true

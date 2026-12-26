@@ -41,7 +41,7 @@ var (
 func run(pass *analysis.Pass) (any, error) {
 	set := enums.Of(pass.Pkg)
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -65,7 +65,7 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 				hs := append([]string(nil), holders...)
 				sort.Strings(hs)
-				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: fmt.Sprintf("SQL text repeats '%s'", word),
+				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: fmt.Sprintf("SQL text repeats '%s'", word),
 					Message: fmt.Sprintf("SQL text repeats '%s', which %s holds; pass the constant as a parameter", word, strings.Join(hs, " or "))})
 			}
 			return true

@@ -15,14 +15,20 @@
 #   3. In an app (a repository that vendors package skills), each neozp
 #      module in a go.mod is covered by the vendored skill of its package,
 #      written for that version or a later one.
-#   7. The repository's own skill names only API its packages declare:
+#   7. No file holds a letter outside ASCII, nor does its name. Symbols pass,
+#      and so does a letter written as an escape, but for an Arabic one. Other
+#      languages are data that an app's admins enter, and a test makes the
+#      text it needs. In a fork, a file that .gitattributes marks as
+#      upstream's (linguist-vendored) is refused only for Arabic. Text written by hand in the code never gets translated,
+#      and an Arabic one has an English one beside it with the same fault.
+#   8. The repository's own skill names only API its packages declare:
 #      every pkg.Name (pkg one of the repository's package names) and
 #      Type.Name (Type one of its types) in the skill's text must exist
 #      (apisurface -unknown). Names that aren't this repository's API, such
 #      as an app's own package of the same name or a name kept for an older
 #      release, go in .claude/skills/NAMES-IGNORE, one a line with a reason
 #      after "#"; "pkg.*" ignores a whole qualifier.
-#   8. No SKILL.md lies outside .claude/skills and .agents/skills unless
+#   9. No SKILL.md lies outside .claude/skills and .agents/skills unless
 #      .claude/skills/COPIES lists it, and each listed copy matches
 #      .claude/skills/<its folder's name>/SKILL.md.
 # With -base REF (a pull request's base), for the repository's own skill:
@@ -44,7 +50,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -base) base="${2:?-base needs a ref}"; shift 2 ;;
     -release) release="${2:?-release needs a tag}"; shift 2 ;;
-    -h|-help|--help) sed -n '2,39p' "$0"; exit 0 ;;
+    -h|-help|--help) sed -n '2,/^set /{/^set /!p;}' "$0"; exit 0 ;;
     --) shift; break ;;
     -*) echo "check: unknown flag $1" >&2; exit 2 ;;
     *) break ;;
@@ -167,7 +173,16 @@ if [ -n "$vendored" ] && grep -qvxF neozp <<<"$vendored"; then
   done < "$work/requires"
 fi
 
-# 8. Stray copies of a skill.
+# 7. Letters outside ASCII written by hand.
+if ! command -v go >/dev/null; then
+  fail "go is not installed, so the check for letters outside ASCII can't run"
+elif ! (cd "$here/letters" && go build -o "$work/letters" .); then
+  fail "can't build letters, so the check for letters outside ASCII can't run"
+else
+  "$work/letters" "$repo" || status=1
+fi
+
+# 9. Stray copies of a skill.
 copies=""
 [ -f "$repo/.claude/skills/COPIES" ] && copies=$(awk '!/^#/ && NF {print $1}' "$repo/.claude/skills/COPIES")
 while IFS= read -r f; do
@@ -187,7 +202,7 @@ while IFS= read -r f; do
   fi
 done <<<"$copies"
 
-# 4-7. The repository's own skill.
+# 4-6 and 8. The repository's own skill.
 pkgs=()
 for n in "${own[@]+"${own[@]}"}"; do
   [ "$n" = neozp ] || pkgs+=("$n")

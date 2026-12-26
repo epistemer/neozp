@@ -55,7 +55,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if enums.Skip(pass.Fset, f) {
 			continue
 		}
 		var stack []ast.Node
@@ -131,7 +131,7 @@ func check(pass *analysis.Pass, set *enums.Set, n ast.Node, stack []ast.Node) {
 	}
 	holders := append([]string(nil), set.Values[v]...)
 	sort.Strings(holders)
-	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), Category: fmt.Sprintf("%s %s as a plain string", lit.Value, where),
+	pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: fmt.Sprintf("%s %s as a plain string", lit.Value, where),
 		Message: fmt.Sprintf("%s %s as a plain string; %s holds this value", lit.Value, where, strings.Join(holders, " or "))})
 }
 

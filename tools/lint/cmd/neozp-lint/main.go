@@ -1,5 +1,6 @@
 // Command neozp-lint runs neozp's literal checks (enumlit, sqlwords,
-// declkeys, mapkeys, idparams) over a module, against a baseline.
+// declkeys, mapkeys, idparams, strfields, plainconsts, i18ntext, budget)
+// over a module, against a baseline.
 //
 //	neozp-lint [-C dir] [-baseline file] [-write] [-only list] [packages]
 //
@@ -24,11 +25,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/epistemer/neozp/tools/lint/budget"
 	"github.com/epistemer/neozp/tools/lint/declkeys"
 	"github.com/epistemer/neozp/tools/lint/enumlit"
+	"github.com/epistemer/neozp/tools/lint/i18ntext"
 	"github.com/epistemer/neozp/tools/lint/idparams"
 	"github.com/epistemer/neozp/tools/lint/internal/enums"
 	"github.com/epistemer/neozp/tools/lint/mapkeys"
+	"github.com/epistemer/neozp/tools/lint/plainconsts"
 	"github.com/epistemer/neozp/tools/lint/sqlwords"
 	"github.com/epistemer/neozp/tools/lint/strfields"
 	"golang.org/x/tools/go/analysis"
@@ -37,7 +41,7 @@ import (
 )
 
 // Analyzers are the checks neozp-lint runs.
-var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer, strfields.Analyzer}
+var Analyzers = []*analysis.Analyzer{enumlit.Analyzer, sqlwords.Analyzer, declkeys.Analyzer, mapkeys.Analyzer, idparams.Analyzer, strfields.Analyzer, plainconsts.Analyzer, i18ntext.Analyzer, budget.Analyzer}
 
 func main() {
 	dir := flag.String("C", ".", "run in this module directory")
@@ -74,6 +78,9 @@ type Finding struct {
 	// elsewhere, such as which packages declare a value, so a finding keeps
 	// its baseline line while other packages change.
 	Key string
+	// pos and end are where the finding stands; end is pos for a check that
+	// reports only a place.
+	pos, end token.Pos
 }
 
 func (f Finding) key() string { return f.File + "\t" + f.Check + "\t" + f.Key }
@@ -151,6 +158,11 @@ func run(dir, baseline string, write bool, only string, patterns []string) (int,
 // Lint runs the analyzers over the packages that patterns name in dir and
 // returns their findings, sorted.
 func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Finding, error) {
+	asked := analyzers
+	if slices.Contains(asked, budget.Analyzer) {
+		// budget reports what no other check does, so the others run too.
+		analyzers = Analyzers
+	}
 	cfg := &packages.Config{Mode: packages.LoadAllSyntax, Dir: dir, Tests: false}
 	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
@@ -211,9 +223,13 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 			if d.Category != "" {
 				f.Key = d.Category
 			}
+			f.pos, f.end = d.Pos, max(d.Pos, d.End)
 			out = append(out, f)
 		}
 	}
+	out = slices.DeleteFunc(withoutCounted(out), func(f Finding) bool {
+		return !slices.ContainsFunc(asked, func(a *analysis.Analyzer) bool { return a.Name == f.Check })
+	})
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if a.File != b.File {
@@ -228,6 +244,26 @@ func Lint(dir string, analyzers []*analysis.Analyzer, patterns []string) ([]Find
 		return a.Check < b.Check
 	})
 	return out, nil
+}
+
+// withoutCounted leaves out budget's findings where another check reports the
+// same literal, or text the literal is a piece of: one line for one literal.
+func withoutCounted(all []Finding) []Finding {
+	at := map[token.Pos]bool{}
+	texts := map[string][]Finding{}
+	for _, f := range all {
+		if f.Check != budget.Name {
+			at[f.pos] = true
+			if f.end > f.pos {
+				texts[f.File] = append(texts[f.File], f)
+			}
+		}
+	}
+	return slices.DeleteFunc(all, func(f Finding) bool {
+		return f.Check == budget.Name && (at[f.pos] || slices.ContainsFunc(texts[f.File], func(o Finding) bool {
+			return o.pos <= f.pos && f.pos < o.end
+		}))
+	})
 }
 
 func finding(dir string, pos token.Position, check, msg string) Finding {
