@@ -19,7 +19,7 @@ always has one. Nothing may change or remove a line once written.
 Today only auth records events, through its `Recorder`, and those are auth's
 own (sign-ins, sessions, devices). auth keeps its state in bbolt (D3), so its
 events can't commit with an app's PostgreSQL data. An app's own changes, such
-as a balance adjusted, a policy published or a record opened by staff, have
+as a price changed, a product withdrawn or a record opened by staff, have
 nowhere to go, and each app writes its own table.
 
 jobs (D15) already sets the pattern for work in the app's transaction: the
