@@ -13,7 +13,7 @@
 //     module: a format, a log line, a query, a header's name. That package's
 //     API takes a string, or the []string or []byte the literal stands in. An argument of fmt.Sprintf, fmt.Sprint or
 //     strings.Join is not such a place when the text reads as a key and not
-//     as a sentence ("payment:%d:capture"), because what comes out is a value
+//     as a sentence ("shelf:%d:move"), because what comes out is a value
 //     of the app's own. Nor is one of a type parameter, as slices.Contains
 //     has: it is compared with the app's own values;
 //   - text with no letter in it (", ", "0").
