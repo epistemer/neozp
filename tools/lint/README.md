@@ -16,6 +16,17 @@ an app can switch them on today and remove its old findings over time.
 | `i18ntext` | Text people read, typed into the code: letters outside the Latin script anywhere, a text under a language code in a map (`Text{"en": "Tools"}`), words given to a string field or parameter named for such text (`reason`, `label`, `suggest`; `-i18ntext.names` changes the list), and words given to `i18n.Static` | `i18n.Key`, or `errors.Key` for a refusal |
 | `idparams` | A literal passed to a string parameter named `action`, `kind`, `purpose`, `scope`, `perm`, `permission`, `state`, `status`, `typ`, `mode`, `role`, `event`, `op` or `operation` of the app's own functions (`-idparams.names` changes the list) | A declared value, and a declared type for the parameter |
 
+One check is not about literals:
+
+| Check | Reports | Use instead |
+| --- | --- | --- |
+| `faults` | An `if err != nil`, or an `err == nil`, after which nothing looks at what a call with a `context.Context` returned: the answer is a refusal that the module declares (`return ErrClosed`), the error's text alone, or nothing found. A call that takes a context asks something that can fail by itself, so a database that is gone reads as "you may not", and what would have been tried again isn't | `errors.Is` for the refusal that is meant, and `return err` for the rest |
+
+A call without a context isn't looked at. `strconv.Atoi` or a currency's
+`Parse` refuses what the caller gave it, and answering that with a refusal is
+right. Giving the error to any function counts as looking at it, a log line
+included. So does answering with another error, or ending the program.
+
 `budget` reports every literal the others don't account for and whose place
 doesn't either: one the module passes to itself, sets in its own structs,
 returns, compares or joins to other text. The checks above look for shapes
@@ -47,7 +58,8 @@ name: that only moves it from one check to `plainconsts`.
 An enumeration is a defined string type with constants, in the checked
 package or a package it imports from its own module (the first three path
 elements, such as `github.com/acme/shop`). The empty string, generated
-files and `_test.go` files are never reported, under `go vet` either. `plainconsts`, `i18ntext` and `budget` also
+files are never reported, and `_test.go` files only with `-tests`, which `go
+vet` doesn't have. `plainconsts`, `i18ntext` and `budget` also
 leave out packages that help tests, whose names end in "test". `i18ntext`
 doesn't see text in a templ file, since templ's output is generated.
 
@@ -64,9 +76,30 @@ go run github.com/epistemer/neozp/tools/lint/cmd/neozp-lint@latest -C . -baselin
   removing findings, and review the diff like code; never add lines by hand.
 - A pull request that takes a newer version of the checks adds its findings to
   the baseline once. Give each group of them an issue, or they stay.
+- One baseline serves a build with a tag and one without
+  (`GOFLAGS=-tags=demo`). The lines of a file that is there and that the build
+  leaves out are neither used nor gone, and `-write` keeps them.
 - `-only enumlit,sqlwords` runs some of the checks. With `-baseline` it
   judges only those checks' lines; `-write` with `-only` is refused, since it
   would drop the others' lines.
+
+### Over the tests
+
+```sh
+neozp-lint -C . -tests -baseline lint-tests.baseline
+```
+
+A test that compares a state with `"settled"` goes on passing when the constant
+gets another value, and one that looks for a page's words fails when somebody
+words them better. With `-tests` the run reads `_test.go` files and nothing
+else, so it takes a baseline of its own, by the checks where text in a test is
+as wrong as in the code: `enumlit`, `sqlwords`, `declkeys`, `strfields` and
+`idparams`. There `declkeys` also reports a literal that copies the whole text
+of a declared key, if it has more than one word.
+
+The other checks stay out. A test writes a request as a client writes it, or
+it proves nothing about the request, and its names and reasons are what a
+person would type.
 
 A baseline line is the file, the check and the finding's key, separated by
 tabs, then how many times that key appears in that file. It holds no line

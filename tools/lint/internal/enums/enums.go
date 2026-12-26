@@ -124,17 +124,20 @@ func IsString(t types.Type) bool {
 }
 
 // ModulePrefix returns the first three elements of an import path, the
-// usual module root of a hosted module.
+// usual module root of a hosted module. The tests outside a package, whose
+// path ends in _test, are of its module.
 func ModulePrefix(path string) string {
-	parts := strings.SplitN(path, "/", 4)
+	parts := strings.SplitN(strings.TrimSuffix(path, "_test"), "/", 4)
 	if len(parts) > 3 {
 		parts = parts[:3]
 	}
 	return strings.Join(parts, "/")
 }
 
-// InModule reports whether path is prefix or below it.
+// InModule reports whether path is prefix or below it, or the tests outside
+// prefix's own package.
 func InModule(path, prefix string) bool {
+	path = strings.TrimSuffix(path, "_test")
 	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
@@ -142,8 +145,13 @@ func InModule(path, prefix string) bool {
 // the "test" ending the standard library uses (httptest, iotest).
 func IsTestHelper(p *types.Package) bool { return strings.HasSuffix(p.Name(), "test") }
 
+// Tests makes the checks read tests, and nothing else. neozp-lint sets it for
+// a run with -tests; under go vet it stays false.
+var Tests = false
+
 // Skip reports whether no check looks at f: a generated file, or a test,
-// which go vet hands to an analyzer with the package it tests.
+// which go vet hands to an analyzer with the package it tests. With Tests it
+// is the other way round, and code that is no test is skipped.
 func Skip(fset *token.FileSet, f *ast.File) bool {
-	return ast.IsGenerated(f) || strings.HasSuffix(fset.Position(f.FileStart).Filename, "_test.go")
+	return ast.IsGenerated(f) || strings.HasSuffix(fset.Position(f.FileStart).Filename, "_test.go") != Tests
 }
