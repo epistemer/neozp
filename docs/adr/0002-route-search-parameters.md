@@ -7,19 +7,19 @@
 
 ## Context
 
-zp's global search reached three kinds of routes:
+Global search can reach three kinds of routes, and handlers has a flag for
+each:
 
 - **Searchable** routes (`//h:search`), matched by label and opened on a
-  click. Only routes without parameters worked, because a hit carried only a
+  click. Only routes without parameters work, because a hit carries only a
   path.
-- **Views** (`//h:view`, the `/` prefix). Picking one put it in a chip, and
-  Enter opened it with the typed text as its search.
-- **Entities** (`//h:entity <search route>`, the `@` prefix). Picking one put
-  its search route in a chip. Typing searched that route, and its handler
-  turned the chosen id into a URL. zp also had a per-parameter
-  `p[id]:entity`.
+- **Views** (`//h:view`, the `/` prefix). Picking one puts it in a chip, and
+  Enter opens it with the typed text as its search.
+- **Entities** (`//h:entity <search route>`, the `@` prefix). Picking one
+  puts its search route in a chip. Typing searches that route, and its
+  handler turns the chosen id into a URL.
 
-neozp kept the three flags. It also has these pieces:
+neozp also has these pieces:
 
 - `Table.Search` returns `Hit{Route, Text}`, filtered by the guard.
 - `handlers.Param` is `{Name, Rest, Label}`. Parsing lives only in generated
@@ -41,8 +41,7 @@ its parameter's type.
 1. **`//h:search` stays opt-in.** Any GET page may be marked, with or without
    parameters. No opt-out directive is added.
 2. **A parameter names its source:** `//h:param <name> from <key>`, where the
-   key is a suggestions route. This is zp's `p[id]:entity`. The route-level
-   `//h:entity` is retired.
+   key is a suggestions route. The route-level `//h:entity` is retired.
 3. **The glue is a nested ui module,** `github.com/epistemer/ui/palette`,
    which requires handlers. ui's root and handlers stay unaware of each other,
    and the dependency points from the UI to handlers (the rule of
@@ -76,8 +75,8 @@ fact.
 
 - **A route without parameters** navigates to `Hit.Link`.
 - **An entity route** is derived, not declared: a searchable route that
-  isn't a view and whose single parameter has a `from`. The palette runs it inline, as zp did: a
-  chip, then the source's suggestions, then go.
+  isn't a view and whose single parameter has a `from`. The palette runs it
+  inline: a chip, then the source's suggestions, then go.
   - The URL is built from the chosen route and the chosen value, so two
     routes that share a source each reach their own page.
   - In `@` mode only entity routes are listed. In the default mode they are
@@ -93,7 +92,7 @@ fact.
     for a record's name), and keeps its kind's check on the chosen value.
   - Submitting it goes through `Table.Link`. A bad value gets 422 and the
     form again. A good one redirects with handlers/middleware's `Redirect`.
-- **A view** keeps zp's chip: Enter opens it with ui tables' `q`. **A view
+- **A view** keeps its chip: Enter opens it with ui tables' `q`. **A view
   with parameters** (Confab's `translations/{locale}`) opens the form, with
   an optional, empty `q` field.
 - Before a form is shown and before any redirect, the target must be a

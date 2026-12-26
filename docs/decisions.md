@@ -8,22 +8,19 @@ repository.
 
 ### D20. People and programs come in through different guards
 
-Decided by epistemer on 2026-12-20, asked by the first real app, zaynpay.
-Of the options put to him, he picked one guard per kind of caller (his
-words: "I agree with option 1"). zaynpay's rewrite had
-put device agents' and partners' API keys through the dashboard's guard and
-its staff groups, which epistemer never chose. zp, the payments app it
-rewrites, never did either: it keeps its API and its admin in separate
-packages with separate sign-ins.
+Decided by epistemer on 2026-12-20, asked by an app built on neozp. Of the
+options put to him, he picked one guard per kind of caller (his words: "I
+agree with option 1"). Sending programs' API keys through the dashboard's
+guard would judge them by the groups that staff hold, which are meant for
+people.
 
 - **One guard admits one kind of caller.** People who sign in come in
   through `handlers/authguard`, which admits sessions only. Programs that
   call with an API key come in through `handlers/keyguard`, which admits
   keys only: it checks the key's scopes, then asks the app's own
   `keyguard.Permissions` store whether the key's owner may use the route's
-  permission. What that store reads is the app's choice. zaynpay's reads a
-  device's or a partner's own record and never staff groups; that is
-  zaynpay's rule, not keyguard's.
+  permission. What that store reads is the app's choice: the key owner's
+  own record, say, and never the staff groups.
 - **The spec decides, at build time.** In an OpenAPI document, an HTTP
   `bearer` scheme means people (sessions), and an `apiKey` scheme in a
   header means programs (keys). `handlers openapi` refuses any other
@@ -43,20 +40,20 @@ packages with separate sign-ins.
   `callers` field into the routes file, and the generated `Mount` takes a
   `SessionGuard` or `KeyGuard` in place of `handlers.Guard`.
 
-## 2026-12-11: the first real app's picks
+## 2026-12-11: picks for an app's needs
 
 Decided by epistemer on 2026-12-11, taking Claude's pick on each of eight
-questions that a payments app built on neozp raised. Each package's
+questions that an app built on neozp raised. Each package's
 maintainer builds its part; none of these is built yet.
 
-### D18. Locks and additions the first real app needs
+### D18. Locks and additions an app needs
 
 - **jobs.** `interface.md` is locked as drafted, with §11's eight points as
   Claude decided them. Work that runs in the app's Postgres transaction is
   what the app needs, so D15's pgx-first engine stands.
 - **files.** `interface.md` is locked once it covers private files: an
-  address that is unguessable and expires, access decided per role by the
-  app, and a record of each staff opening. Today `Serve` checks no one and
+  address that is unguessable and expires, access decided by the app, and
+  a record of each opening. Today `Serve` checks no one and
   signed downloads are only reserved. The amendment comes first, then the
   lock.
 - **models A7 (D17).** Locked, with one change: a seed may be a Go step
@@ -263,7 +260,7 @@ its route POST. This closes Confab's F18.
   receives.
 - **R3.** `handlers/middleware` takes request ids, access logs, security
   headers, compression, health checks and rate limiting into its backlog
-  (D4). ~~Migrations stay with the app, with golang-migrate as zp does.~~
+  (D4). ~~Migrations stay with the app.~~
   Superseded on 2026-12-11 by D17: models runs them.
   Per-user table state goes to ui's backlog until an app asks.
 - **ui W19.** No chips with errors: a rejected table state's errors stay
@@ -273,16 +270,16 @@ its route POST. This closes Confab's F18.
 
 ## 2026-11-28: searching routes that have parameters (H5)
 
-Decided by epistemer, after a review of zp's global search. The design is
+Decided by epistemer. The design is
 [ADR 0002](adr/0002-route-search-parameters.md). epistemer locked handlers
 A9 and ui A10 the same day with the defaults of P1–P11.
 
 1. **`//h:search` stays opt-in.** Any GET page may be marked, with or
    without parameters. A route with parameters opens a form for them.
 2. **A parameter names its source**, a suggestions route:
-   `//h:param <name> from <key>`, which is zp's `p[id]:entity`. The
-   route-level `//h:entity` is retired. An entity route is a searchable
-   route whose single parameter has a source.
+   `//h:param <name> from <key>`. The route-level `//h:entity` is retired.
+   An entity route is a searchable route whose single parameter has a
+   source.
 3. **The glue is a nested ui module,** `ui/palette`, which requires
    handlers. handlers owns a parameter's kind and source and builds a link
    from filled values. ui owns the palette and chooses each input's widget.
@@ -340,7 +337,8 @@ stays the example app and the cross-package check.
 A package's `v1.0.0` waits until Confab uses its whole surface with no
 open bug or contradiction finding against it. This is one rule for all eight
 packages. It replaces the lines in errors', auth's and genx's roadmaps that
-waited for zp to move, which the rule of 2026-11-16 had already overturned.
+waited for an existing app to move, which the rule of 2026-11-16 had
+already overturned.
 It also makes cfgx's and genx's "a real app" concrete. Tagging `v1.0.0`
 stays epistemer's call.
 
@@ -364,8 +362,7 @@ ui only shows flashes as toasts, through an interface ui declares, so ui
 keeps not depending on handlers. ui's `Reply` keeps its in-place updates
 and hands its toast to the flash whenever it redirects.
 
-This follows zp, whose admin handler and flash helpers are transport, not
-presentation.
+An admin handler and its flash helpers are transport, not presentation.
 
 ### D5. New packages: messages, then files, then jobs (Q5)
 
@@ -374,8 +371,7 @@ presentation.
 2. File storage comes second.
 3. Jobs come third. Their brief waits until Confab has a real job.
 
-Each brief starts from what Confab hand-wrote, with zp's code as
-corroboration.
+Each brief starts from what Confab hand-wrote.
 
 ### D6. Permissions may be shared across routes packages (H3)
 
@@ -396,12 +392,11 @@ text was the value itself.
 - ~~Forking htmx v2~~ (H6, U2): decided on 2026-11-28, D8. H6 was
   dropped on 2026-11-30, D11.
 
-## 2026-11-16: moving zp is out of scope
+## 2026-11-16: moving an existing app is out of scope
 
-Decided by epistemer. Moving zp onto neozp is out of neozp's scope. No
-package's roadmap plans, measures or waits for it, and no release
-(`v1.0.0` included) is gated on it. zp's code is read only as a record of
-what the framework must do.
+Decided by epistemer. Moving an existing app onto neozp is out of neozp's
+scope. No package's roadmap plans, measures or waits for it, and no release
+(`v1.0.0` included) is gated on it.
 
 ## 2026-11-13: one generation pipeline
 
