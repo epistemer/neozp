@@ -53,8 +53,8 @@ gets fixed in the same pull request.
    goes for commit messages, branches, pull requests and issues too, and for
    what tells something without a name: how such an app is built, whom it
    serves, what was wrong with it. "An app needs it" is enough. Run
-   `tools/agents/check` before you push, not after: it looks for the names
-   from a list that isn't public (`tools/agents/README.md`).
+   `tools/agents/check -base origin/main` before you push, not after: it looks
+   for the names from a list that isn't public (`tools/agents/README.md`).
 
 ## How work is done
 

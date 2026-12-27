@@ -63,7 +63,7 @@ func TestFindsEachPlace(t *testing.T) {
 	dir := checkout(t, map[string]string{
 		"README.md":     "A shop.\nMade for Acme.\n",
 		"ac/main.go":    "package main\n",
-		"go.sum":        "acme h1:x\n",
+		"go.sum":        "shop.example/toys v1.0.0 h1:ab/ac/acme+x=\n",
 		"site.md":       "See acme.example for more.\n",
 		"picture.bin":   "\x00 acme",
 		"encoded.txt":   strings.Repeat("x", longest) + " acme\n",
@@ -85,6 +85,90 @@ func TestFindsEachPlace(t *testing.T) {
 	}
 	if strings.Contains(out, "Made for") || strings.Contains(out, "asked for it") {
 		t.Errorf("the log repeats the text it found\n%s", out)
+	}
+}
+
+// A name at the end of a line is found whatever ends the line: GitHub's page sends
+// a pull request's text with \r\n, and $ doesn't match before a \r.
+func TestALineOfWindows(t *testing.T) {
+	if code, out := names(t, acme, "one\r\nfor example.com/ac\r\n", "-text"); code != 1 || !strings.Contains(out, "line 2 of") {
+		t.Errorf("a text: exit %d\n%s", code, out)
+	}
+	dir := checkout(t, map[string]string{"go.mod": "require (\r\n\texample.com/ac\r\n)\r\n"})
+	if code, out := names(t, acme, "", dir); code != 1 || !strings.Contains(out, "go.mod:2 ") {
+		t.Errorf("a file: exit %d\n%s", code, out)
+	}
+}
+
+// What a commit of the branch added is public after a push, although a later one
+// takes it out again.
+func TestACommitThatALaterOneTakesBack(t *testing.T) {
+	dir := checkout(t, map[string]string{"README.md": "A shop.\nBuilt for Acme.\n", "old.md": "acme\n"})
+	do(t, dir, "switch", "-q", "-c", "field")
+	write(t, dir, map[string]string{"README.md": "A small shop.\nBuilt for Acme.\nWith fields.\n"}) // the name isn't its own
+	commit(t, dir, "Words")
+	write(t, dir, map[string]string{"docs/a b.md": "one\nas acme does\n", "ac/x.md": "x\n"})
+	commit(t, dir, "A field")
+	do(t, dir, "rm", "-q", "-r", "docs", "ac", "old.md")
+	write(t, dir, map[string]string{"README.md": "A small shop.\n"})
+	commit(t, dir, "Clean up")
+
+	code, out := names(t, acme, "", "-base", "main", dir)
+	if n := strings.Count(out, "::error::"); code != 1 || n != 2 || !strings.Contains(out, `adds in "docs/a b.md"`) || !strings.Contains(out, `the path "ac/x.md"`) {
+		t.Errorf("exit %d, %d places\n%s", code, n, out)
+	}
+	if strings.Contains(out, "as acme does") {
+		t.Errorf("the log repeats the text it found\n%s", out)
+	}
+	if code, out := names(t, acme, "", dir); code != 0 {
+		t.Errorf("without -base: exit %d\n%s", code, out)
+	}
+}
+
+// A merge brings what is public already, and is asked for what it adds itself.
+func TestAMerge(t *testing.T) {
+	dir := checkout(t, map[string]string{"a.md": "a\n"})
+	do(t, dir, "switch", "-q", "-c", "field")
+	write(t, dir, map[string]string{"b.md": "b\n"})
+	commit(t, dir, "A field")
+	do(t, dir, "switch", "-q", "main")
+	write(t, dir, map[string]string{"c.md": "old acme\n"})
+	commit(t, dir, "Another")
+	do(t, dir, "switch", "-q", "field")
+	do(t, dir, "merge", "-q", "--no-commit", "main")
+	write(t, dir, map[string]string{"c.md": "old\n", "b.md": "b for acme\n"})
+	commit(t, dir, "Merge main")
+	write(t, dir, map[string]string{"b.md": "b\n"})
+	commit(t, dir, "Clean up")
+	code, out := names(t, acme, "", "-base", "main", dir)
+	if n := strings.Count(out, "::error::"); code != 1 || n != 1 || !strings.Contains(out, `adds in "b.md"`) {
+		t.Errorf("exit %d, %d places\n%s", code, n, out)
+	}
+}
+
+func TestFindsWhatIsNotAddedYet(t *testing.T) {
+	dir := checkout(t, map[string]string{".gitignore": "*.log\n"})
+	write(t, dir, map[string]string{"new.md": "acme\n", "run.log": "acme\n"})
+	if code, out := names(t, acme, "", dir); code != 1 || strings.Count(out, "::error::") != 1 || !strings.Contains(out, "new.md:1 ") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+func TestReadsOtherEncodingsAndLocks(t *testing.T) {
+	dir := checkout(t, map[string]string{
+		"windows.txt":       "\xff\xfea\x00c\x00m\x00e\x00",
+		"go.sum":            "example.com/ac v1.0.0 h1:x=\n",
+		"package-lock.json": "\"integrity\": \"sha512-ab/ac/x==\",\n\"resolved\": \"https://acme/x.tgz\"\n",
+	})
+	list := strings.Replace(acme, "find (^|/)ac(/|$)", "find   (^|/)ac(/|$| )  ", 1) // as a form pastes it
+	code, out := names(t, list, "", dir)
+	for _, want := range []string{"windows.txt:1 ", "go.sum:1 ", "package-lock.json:2 "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "::error::"); code != 1 || n != 3 {
+		t.Errorf("exit %d, %d places\n%s", code, n, out)
 	}
 }
 
@@ -132,7 +216,7 @@ func TestBrokenList(t *testing.T) {
 
 func TestCantLook(t *testing.T) {
 	dir := checkout(t, map[string]string{"README.md": "A shop.\n"})
-	for _, args := range [][]string{{t.TempDir()}, {"-base", "gone", dir}} {
+	for _, args := range [][]string{{t.TempDir()}, {"-base", "gone", dir}, {"-base", "main", "-text"}} {
 		if code, out := names(t, acme, "", args...); code != 2 {
 			t.Errorf("%v: exit %d\n%s", args, code, out)
 		}

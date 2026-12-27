@@ -17,16 +17,18 @@
 // it didn't look, and passes: someone who has no private app has nothing to
 // look for.
 //
-// In DIR it reads the files git tracks and their paths, the branch's name, and
-// with -base the messages of the commits that REF doesn't have. In a GitHub
-// workflow for a pull request it also reads the request's title, text and
-// branch. It exits 1 when it finds a name and 2 when it can't look. It says
+// In DIR it reads the files, but for the ignored ones, and their paths, the
+// branch's name, and with -base the commits that REF doesn't have: their
+// messages, and what each adds, because a push makes that public even where a
+// later commit takes it out again. In a GitHub workflow for a pull request it
+// also reads the request's title, text and branch. It exits 1 when it finds a name and 2 when it can't look. It says
 // where a name is and never repeats it, a path aside, because a workflow's log
 // is public.
 package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -38,6 +40,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf16"
 )
 
 const variable = "NEOZP_PRIVATE_NAMES"
@@ -46,8 +49,8 @@ const variable = "NEOZP_PRIVATE_NAMES"
 // as an encoded file, where a short name turns up by chance.
 const longest = 4000
 
-// checksums are files of hashes, where one does too.
-var checksums = map[string]bool{"go.sum": true, "package-lock.json": true}
+// checksum is a hash as go.sum and package-lock.json write it, where one does too.
+var checksum = regexp.MustCompile(`\b(h1:|sha[0-9]+-)[A-Za-z0-9+/]+=*`)
 
 type list struct{ find, skip []*regexp.Regexp }
 
@@ -60,6 +63,7 @@ func parse(text string) (list, error) {
 			continue
 		}
 		word, expr, _ := strings.Cut(line, " ")
+		expr = strings.TrimSpace(expr) // a form's paste leaves spaces, which match no name
 		re, err := regexp.Compile(expr)
 		if err != nil || expr == "" {
 			return list{}, fmt.Errorf("line %d of the list isn't a word and a regular expression", i+1)
@@ -86,6 +90,7 @@ func (l list) in(line string) bool {
 	if len(line) > longest {
 		return false
 	}
+	line = checksum.ReplaceAllString(line, "")
 	for _, re := range l.skip {
 		line = re.ReplaceAllString(line, "")
 	}
@@ -101,7 +106,7 @@ func (l list) in(line string) bool {
 func (l list) scan(text string) []int {
 	var out []int
 	for i, line := range strings.Split(text, "\n") {
-		if l.in(line) {
+		if l.in(strings.TrimSuffix(line, "\r")) {
 			out = append(out, i+1)
 		}
 	}
@@ -121,20 +126,17 @@ func git(dir string, args ...string) (string, error) {
 
 // repository gives each place in the checkout at dir that holds a name.
 func (l list) repository(dir, base string) ([]string, error) {
-	tracked, err := git(dir, "ls-files", "-z")
+	files, err := git(dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	for name := range strings.SplitSeq(strings.TrimSuffix(tracked, "\x00"), "\x00") {
+	for name := range strings.SplitSeq(strings.TrimSuffix(files, "\x00"), "\x00") {
 		if name == "" {
-			return nil, errors.New("git tracks no files there")
+			return nil, errors.New("git knows no files there")
 		}
 		if l.in(name) {
 			out = append(out, fmt.Sprintf("the path %q", name))
-		}
-		if checksums[filepath.Base(name)] {
-			continue
 		}
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		info, err := os.Lstat(path)
@@ -151,10 +153,11 @@ func (l list) repository(dir, base string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if bytes.IndexByte(data, 0) >= 0 {
+		text := decoded(data)
+		if strings.Contains(text, "\x00") {
 			continue // not text
 		}
-		for _, n := range l.scan(string(data)) {
+		for _, n := range l.scan(text) {
 			out = append(out, fmt.Sprintf("%s:%d", name, n))
 		}
 	}
@@ -180,8 +183,73 @@ func (l list) repository(dir, base string) ([]string, error) {
 		if len(l.scan(message)) > 0 {
 			out = append(out, "the message of commit "+hash[:12])
 		}
+		added, err := l.added(dir, hash)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, added...)
 	}
 	return out, nil
+}
+
+// added gives each file in which a commit adds a name, or whose path it adds with
+// one. Of a merge it takes what no parent has.
+func (l list) added(dir, hash string) ([]string, error) {
+	paths, err := git(dir, "diff-tree", "-r", "-c", "--root", "--no-commit-id", "--no-renames", "--name-only", "--diff-filter=d", "-z", hash)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for name := range strings.SplitSeq(strings.TrimSuffix(paths, "\x00"), "\x00") {
+		if name == "" {
+			continue
+		}
+		if l.in(name) {
+			out = append(out, fmt.Sprintf("the path %q of commit %s", name, hash[:12]))
+		}
+		diff, err := git(dir, "show", "--format=", "--cc", "-U0", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", hash, "--", ":(top,literal)"+name)
+		if err != nil {
+			return nil, err
+		}
+		if l.adds(diff) {
+			out = append(out, fmt.Sprintf("what commit %s adds in %q", hash[:12], name))
+		}
+	}
+	return out, nil
+}
+
+// adds is whether a line that the diff of one file adds holds a name. A hunk
+// begins with an @ more than the commit has parents, and each of its lines with
+// a sign for each of them.
+func (l list) adds(diff string) bool {
+	parents := 0 // in no hunk yet
+	for line := range strings.SplitSeq(diff, "\n") {
+		if signs := len(line) - len(strings.TrimLeft(line, "@")); signs > 1 {
+			parents = signs - 1
+			continue
+		}
+		if parents == 0 || len(line) < parents || strings.Trim(line[:parents], "+") != "" {
+			continue
+		}
+		if l.in(strings.TrimSuffix(line[parents:], "\r")) {
+			return true
+		}
+	}
+	return false
+}
+
+// decoded is what a file says: UTF-16 where it begins with that mark.
+func decoded(b []byte) string {
+	for mark, order := range map[string]binary.ByteOrder{"\xff\xfe": binary.LittleEndian, "\xfe\xff": binary.BigEndian} {
+		if rest, ok := bytes.CutPrefix(b, []byte(mark)); ok {
+			units := make([]uint16, len(rest)/2)
+			for i := range units {
+				units[i] = order.Uint16(rest[2*i:])
+			}
+			return string(utf16.Decode(units))
+		}
+	}
+	return string(b)
 }
 
 // request gives each part of the pull request in a GitHub event that holds a
@@ -233,12 +301,12 @@ func private() (string, error) {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("names", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	base := flags.String("base", "", "also read the messages of the commits that this one doesn't have")
+	base := flags.String("base", "", "also read the commits that this one doesn't have")
 	text := flags.Bool("text", false, "read a text from standard input instead of a checkout")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if (*text && flags.NArg() != 0) || (!*text && flags.NArg() != 1) {
+	if (*text && (flags.NArg() != 0 || *base != "")) || (!*text && flags.NArg() != 1) {
 		fmt.Fprintln(stderr, "usage: names [-base REF] DIR, or names -text < FILE")
 		return 2
 	}

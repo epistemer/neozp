@@ -21,7 +21,7 @@
 #      text it needs. In a fork, a file that .gitattributes marks as
 #      upstream's (linguist-vendored) is refused only for Arabic. Text written by hand in the code never gets translated,
 #      and an Arabic one has an English one beside it with the same fault.
-#   8. No file, path, branch, new commit message or pull request text holds a
+#   8. No file, path, branch, new commit or pull request text holds a
 #      private app's name (rule 8), for whoever has a list of such names:
 #      $NEOZP_PRIVATE_NAMES, or neozp/private-names in the user's configuration
 #      folder (tools/agents/names says what it looks like). Without a list it
