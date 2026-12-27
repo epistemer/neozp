@@ -48,7 +48,7 @@ const (
 	returned = "busy"   // want `returned \("busy"\) has no declared type`
 	assigned = "late"   // want `assigned \("late"\) has no declared type`
 	// Codes are values too once they are switched on.
-	codeSent = "1901" // want `codeSent \("1901"\) has no declared type`
+	codeSent = "204" // want `codeSent \("204"\) has no declared type`
 )
 
 // Pieces of text, and names another module's package asks for as strings.

@@ -1,7 +1,7 @@
 // Package declkeys reports string literals that repeat the key of a value
 // declared with a neozp declaring function, such as the text
-// "errors.pricing.no_terms" where pricing.ErrNoTermsYet =
-// errors.Key("errors.pricing.no_terms", ...) exists. Code that compares
+// "errors.shelf.empty" where shelf.ErrEmpty =
+// errors.Key("errors.shelf.empty", ...) exists. Code that compares
 // or maps by the key's text breaks silently when the key is renamed; use
 // the declared value (errors.Is, a map keyed by the value) instead.
 //

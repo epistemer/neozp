@@ -1,6 +1,6 @@
 // Package idparams reports string literals passed to a parameter whose
 // name says it holds an identifier, such as record(ctx, tx, by,
-// "deposit.seal", ...) where the parameter is `action string`. An
+// "parcel.seal", ...) where the parameter is `action string`. An
 // identifier written at the call is not declared anywhere, so nothing
 // lists the values, a page cannot label them, and a typo is a new value.
 // Declare it, and give the parameter a declared type.
