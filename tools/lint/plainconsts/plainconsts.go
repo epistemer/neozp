@@ -1,7 +1,7 @@
 // Package plainconsts reports a string constant with no declared type that
 // stands for a value:
 //
-//	const TopAssets = "assets" // want a declared type
+//	const TopTools = "tools" // want a declared type
 //	type Spec struct{ Top string }
 //
 // The constant has a name, so it looks declared, but its type is string: the
@@ -10,11 +10,11 @@
 // type with constants.
 //
 // It reports a constant whose type is string, typed so or untyped, whose
-// text is one word ("assets", "owed_to_lenders", "ledger.roll_up", "ACTIVE"), and which
+// text is one word ("tools", "made_to_order", "shelf.move", "ACTIVE"), and which
 // its own package sets as a struct field, passes to one of the module's own
 // functions, compares, switches on, returns, assigns, lists or uses as a map
 // key, or does not use at all, being there for others. A constant switched on
-// is reported whatever its text ("1901").
+// is reported whatever its text ("204").
 //
 // Text that is no value is left alone: a constant that is only joined to
 // other text (a prefix, a piece of SQL), or only given to a package outside
