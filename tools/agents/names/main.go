@@ -39,6 +39,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf16"
 )
@@ -49,8 +50,9 @@ const variable = "NEOZP_PRIVATE_NAMES"
 // as an encoded file, where a short name turns up by chance.
 const longest = 4000
 
-// checksum is a hash as go.sum and package-lock.json write it, where one does too.
-var checksum = regexp.MustCompile(`\b(h1:|sha[0-9]+-)[A-Za-z0-9+/]+=*`)
+// checksum is a hash as go.sum and package-lock.json write it, where one does
+// too. It is as long as such a hash is: what only begins like one is read.
+var checksum = regexp.MustCompile(`\b(h1:[A-Za-z0-9+/]{43}=|sha1-[A-Za-z0-9+/]{27}=|sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)`)
 
 type list struct{ find, skip []*regexp.Regexp }
 
@@ -90,7 +92,7 @@ func (l list) in(line string) bool {
 	if len(line) > longest {
 		return false
 	}
-	line = checksum.ReplaceAllString(line, "")
+	line = checksum.ReplaceAllString(line, " ")
 	for _, re := range l.skip {
 		line = re.ReplaceAllString(line, "")
 	}
@@ -146,18 +148,19 @@ func (l list) repository(dir, base string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !info.Mode().IsRegular() {
-			continue
+		var data []byte
+		switch {
+		case info.Mode().IsRegular():
+			data, err = os.ReadFile(path)
+		case info.Mode()&fs.ModeSymlink != 0: // git keeps where it leads
+			var to string
+			to, err = os.Readlink(path)
+			data = []byte(to)
 		}
-		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		text := decoded(data)
-		if strings.Contains(text, "\x00") {
-			continue // not text
-		}
-		for _, n := range l.scan(text) {
+		for _, n := range l.scan(decoded(data)) {
 			out = append(out, fmt.Sprintf("%s:%d", name, n))
 		}
 	}
@@ -192,64 +195,102 @@ func (l list) repository(dir, base string) ([]string, error) {
 	return out, nil
 }
 
-// added gives each file in which a commit adds a name, or whose path it adds with
-// one. Of a merge it takes what no parent has.
+// added gives each file in which a commit adds a name, or that it adds under a
+// path with one. Of a merge it takes what no parent has. It reads the files
+// themselves: a diff leaves out those that git takes for data, by what they hold
+// or by an attribute.
 func (l list) added(dir, hash string) ([]string, error) {
-	paths, err := git(dir, "diff-tree", "-r", "-c", "--root", "--no-commit-id", "--no-renames", "--name-only", "--diff-filter=d", "-z", hash)
+	raw, err := git(dir, "diff-tree", "-r", "-c", "--root", "--no-commit-id", "--no-renames", "--raw", "--no-abbrev", "-z", hash)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	for name := range strings.SplitSeq(strings.TrimSuffix(paths, "\x00"), "\x00") {
-		if name == "" {
+	// For each file a line and its path. The line has a colon, a mode and an
+	// object for each parent, then the commit's own.
+	for f := range slices.Chunk(strings.Split(strings.TrimSuffix(raw, "\x00"), "\x00"), 2) {
+		if len(f) != 2 {
+			continue // the commit changes nothing
+		}
+		name, line := f[1], strings.TrimLeft(f[0], ":")
+		parents, fields := len(f[0])-len(line), strings.Fields(line)
+		if len(fields) != 2*parents+3 {
+			return nil, fmt.Errorf("git diff-tree: %q", f[0])
+		}
+		modes, objects := fields[:parents+1], fields[parents+1:]
+		switch modes[parents] {
+		case "000000", "160000": // deleted, or another repository's commit
 			continue
 		}
-		if l.in(name) {
+		before := map[string]bool{}
+		isNew := true
+		for i := range parents {
+			if modes[i] == "000000" || modes[i] == "160000" {
+				isNew = isNew && modes[i] == "000000"
+				continue
+			}
+			isNew = false
+			text, err := git(dir, "cat-file", "blob", objects[i])
+			if err != nil {
+				return nil, err
+			}
+			for line := range strings.SplitSeq(decoded([]byte(text)), "\n") {
+				before[strings.TrimSuffix(line, "\r")] = true
+			}
+		}
+		if isNew && l.in(name) {
 			out = append(out, fmt.Sprintf("the path %q of commit %s", name, hash[:12]))
 		}
-		diff, err := git(dir, "show", "--format=", "--cc", "-U0", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", hash, "--", ":(top,literal)"+name)
+		text, err := git(dir, "cat-file", "blob", objects[parents])
 		if err != nil {
 			return nil, err
 		}
-		if l.adds(diff) {
-			out = append(out, fmt.Sprintf("what commit %s adds in %q", hash[:12], name))
+		for line := range strings.SplitSeq(decoded([]byte(text)), "\n") {
+			if line = strings.TrimSuffix(line, "\r"); !before[line] && l.in(line) {
+				out = append(out, fmt.Sprintf("what commit %s adds in %q", hash[:12], name))
+				break
+			}
 		}
 	}
 	return out, nil
 }
 
-// adds is whether a line that the diff of one file adds holds a name. A hunk
-// begins with an @ more than the commit has parents, and each of its lines with
-// a sign for each of them.
-func (l list) adds(diff string) bool {
-	parents := 0 // in no hunk yet
-	for line := range strings.SplitSeq(diff, "\n") {
-		if signs := len(line) - len(strings.TrimLeft(line, "@")); signs > 1 {
-			parents = signs - 1
-			continue
-		}
-		if parents == 0 || len(line) < parents || strings.Trim(line[:parents], "+") != "" {
-			continue
-		}
-		if l.in(strings.TrimSuffix(line[parents:], "\r")) {
-			return true
-		}
+// decoded is what a file says: UTF-32 or UTF-16 where it begins with such a
+// mark. It is empty for a file with a zero byte, which is no text.
+func decoded(b []byte) string {
+	var text string
+	switch {
+	// UTF-32 first: one of its marks begins with one of UTF-16's.
+	case bytes.HasPrefix(b, []byte("\xff\xfe\x00\x00")):
+		text = wide(b, binary.LittleEndian)
+	case bytes.HasPrefix(b, []byte("\x00\x00\xfe\xff")):
+		text = wide(b, binary.BigEndian)
+	case bytes.HasPrefix(b, []byte("\xff\xfe")):
+		text = pairs(b, binary.LittleEndian)
+	case bytes.HasPrefix(b, []byte("\xfe\xff")):
+		text = pairs(b, binary.BigEndian)
+	default:
+		text = string(b)
 	}
-	return false
+	if strings.Contains(text, "\x00") {
+		return ""
+	}
+	return text
 }
 
-// decoded is what a file says: UTF-16 where it begins with that mark.
-func decoded(b []byte) string {
-	for mark, order := range map[string]binary.ByteOrder{"\xff\xfe": binary.LittleEndian, "\xfe\xff": binary.BigEndian} {
-		if rest, ok := bytes.CutPrefix(b, []byte(mark)); ok {
-			units := make([]uint16, len(rest)/2)
-			for i := range units {
-				units[i] = order.Uint16(rest[2*i:])
-			}
-			return string(utf16.Decode(units))
-		}
+func wide(b []byte, order binary.ByteOrder) string {
+	runes := make([]rune, len(b)/4)
+	for i := range runes {
+		runes[i] = rune(order.Uint32(b[4*i:]))
 	}
-	return string(b)
+	return string(runes[1:]) // without the mark
+}
+
+func pairs(b []byte, order binary.ByteOrder) string {
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = order.Uint16(b[2*i:])
+	}
+	return string(utf16.Decode(units[1:]))
 }
 
 // request gives each part of the pull request in a GitHub event that holds a
@@ -332,7 +373,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if err != nil {
 			return broken(err)
 		}
-		for _, n := range l.scan(string(data)) {
+		for _, n := range l.scan(decoded(data)) {
 			places = append(places, fmt.Sprintf("line %d of the text", n))
 		}
 	} else {

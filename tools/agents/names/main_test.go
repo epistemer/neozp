@@ -63,7 +63,7 @@ func TestFindsEachPlace(t *testing.T) {
 	dir := checkout(t, map[string]string{
 		"README.md":     "A shop.\nMade for Acme.\n",
 		"ac/main.go":    "package main\n",
-		"go.sum":        "shop.example/toys v1.0.0 h1:ab/ac/acme+x=\n",
+		"go.sum":        "shop.example/toys v1.0.0 h1:MJHVTG+ac/2ohLX5NKN9q/ac/rIDkyVhg6UtoHlQBAc=\n",
 		"site.md":       "See acme.example for more.\n",
 		"picture.bin":   "\x00 acme",
 		"encoded.txt":   strings.Repeat("x", longest) + " acme\n",
@@ -157,8 +157,8 @@ func TestFindsWhatIsNotAddedYet(t *testing.T) {
 func TestReadsOtherEncodingsAndLocks(t *testing.T) {
 	dir := checkout(t, map[string]string{
 		"windows.txt":       "\xff\xfea\x00c\x00m\x00e\x00",
-		"go.sum":            "example.com/ac v1.0.0 h1:x=\n",
-		"package-lock.json": "\"integrity\": \"sha512-ab/ac/x==\",\n\"resolved\": \"https://acme/x.tgz\"\n",
+		"go.sum":            "example.com/ac v1.0.0 h1:" + strings.Repeat("ab/c/ac/", 5) + "xyz=\n",
+		"package-lock.json": "\"integrity\": \"sha512-" + strings.Repeat("ab/c/ac/", 10) + "xyzxyz==\",\n\"resolved\": \"https://acme/x.tgz\"\n",
 	})
 	list := strings.Replace(acme, "find (^|/)ac(/|$)", "find   (^|/)ac(/|$| )  ", 1) // as a form pastes it
 	code, out := names(t, list, "", dir)
@@ -169,6 +169,67 @@ func TestReadsOtherEncodingsAndLocks(t *testing.T) {
 	}
 	if n := strings.Count(out, "::error::"); code != 1 || n != 3 {
 		t.Errorf("exit %d, %d places\n%s", code, n, out)
+	}
+}
+
+// Only a whole hash is one: what begins as a hash does is read.
+func TestReadsWhatLooksLikeAHash(t *testing.T) {
+	dir := checkout(t, map[string]string{"cache/sha256-deadbeef/acme/main.go": "x\n", "a.md": "h1:acme\nhttps://registry.example/sha256-abc123/acme/pkg\n"})
+	code, out := names(t, acme, "", dir)
+	if n := strings.Count(out, "::error::"); code != 1 || n != 3 {
+		t.Errorf("exit %d, %d places, want 3\n%s", code, n, out)
+	}
+	if code, out := names(t, acme, "Built on sha256-acme.\n", "-text"); code != 1 {
+		t.Errorf("a text: exit %d\n%s", code, out)
+	}
+	if code, out := names(t, acme, "\xff\xfea\x00c\x00m\x00e\x00", "-text"); code != 1 {
+		t.Errorf("a text in UTF-16: exit %d\n%s", code, out)
+	}
+}
+
+// What git shows of a file has nothing to do with what a push makes public.
+func TestACommitWhoseFileGitTakesForData(t *testing.T) {
+	dir := checkout(t, map[string]string{".gitattributes": "*.svg -diff\n*.lock binary\n", "old.svg": "as acme does\n"})
+	do(t, dir, "switch", "-q", "-c", "field")
+	write(t, dir, map[string]string{
+		"windows.txt": "\xff\xfea\x00c\x00m\x00e\x00",
+		"wide.txt":    "\xff\xfe\x00\x00a\x00\x00\x00c\x00\x00\x00m\x00\x00\x00e\x00\x00\x00",
+		"a.svg":       "<acme/>\n",
+		"b.lock":      "acme\n",
+		"old.svg":     "new\nas acme does\n", // was there
+		"data.bin":    "\x00\x01 acme ",
+	})
+	if err := os.Symlink("../acme/x", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	commit(t, dir, "A field")
+	code, out := names(t, acme, "", "-base", "HEAD", dir)
+	if n := strings.Count(out, "::error::"); code != 1 || n != 6 {
+		t.Errorf("the files: exit %d, %d places, want 6\n%s", code, n, out)
+	}
+	do(t, dir, "rm", "-q", "windows.txt", "wide.txt", "a.svg", "b.lock", "link", "old.svg")
+	commit(t, dir, "Clean up")
+	code, out = names(t, acme, "", "-base", "main", dir)
+	for _, want := range []string{"windows.txt", "wide.txt", "a.svg", "b.lock", "link"} {
+		if !strings.Contains(out, "adds in \""+want+"\"") {
+			t.Errorf("nothing on %s", want)
+		}
+	}
+	if n := strings.Count(out, "::error::"); code != 1 || n != 5 {
+		t.Errorf("exit %d, %d places, want 5\n%s", code, n, out)
+	}
+}
+
+// A path is its commit's own only where the commit adds it.
+func TestACommitThatChangesAFileOfAnOldPath(t *testing.T) {
+	dir := checkout(t, map[string]string{"ac/x.md": "x\n", "README.md": "A shop.\n"})
+	do(t, dir, "switch", "-q", "-c", "field")
+	write(t, dir, map[string]string{"ac/x.md": "y\n"})
+	commit(t, dir, "Words")
+	do(t, dir, "rm", "-q", "-r", "ac")
+	commit(t, dir, "Clean up")
+	if code, out := names(t, acme, "", "-base", "main", dir); code != 0 {
+		t.Errorf("exit %d\n%s", code, out)
 	}
 }
 
