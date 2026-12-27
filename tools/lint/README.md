@@ -81,3 +81,11 @@ package imports, when run by `neozp-lint`; so do `enumlit`, `sqlwords` and
 `strfields` for declared values, so `dir := "sent"` is reported when only a
 package the file does not import declares `Sent`. Under `go vet` they see
 imported packages only.
+
+One such key is no repeat: a constant of a defined type
+(`const ActionDelete Action = "orders.delete"`) whose text is also the key of
+a value that only a package it doesn't import declares, as the permission of
+the page that deletes an order. The constant is a declared value itself, of
+another kind, and nothing goes wrong when one of the two is renamed. It is
+still reported when the package declares the key or imports it, since it could
+use the value then. So is any comparison, map key, argument or plain constant.

@@ -8,7 +8,9 @@
 // The declaring functions are those of errors, i18n, auth/access, auth,
 // audit, jobs and files that take the key as their first argument; a
 // package's declarations are passed to the packages that import it as a
-// fact. The declaring call itself, and generated files, are not reported.
+// fact. The declaring call itself, and generated files, are not reported, nor
+// is a constant of a defined type that has the text of a key declared out of
+// the package's reach: it declares a value of its own.
 package declkeys
 
 import (
@@ -93,27 +95,25 @@ func run(pass *analysis.Pass) (any, error) {
 	if len(own) > 0 {
 		pass.ExportPackageFact(&Keys{M: own})
 	}
-	all := map[string]string{}
-	for key, h := range Known {
-		all[key] = h
-	}
+	near := map[string]string{} // what the package or one that it imports declares
 	for _, pf := range pass.AllPackageFacts() {
 		if k, ok := pf.Fact.(*Keys); ok {
 			for key, h := range k.M {
-				all[key] = h
+				near[key] = h
 			}
 		}
 	}
 	for key, h := range own {
-		all[key] = h
+		near[key] = h
 	}
-	if len(all) == 0 {
+	if len(near) == 0 && len(Known) == 0 {
 		return nil, nil
 	}
 	for _, f := range pass.Files {
 		if enums.Skip(pass.Fset, f) {
 			continue
 		}
+		typed := typedConsts(pass, f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			if fl, ok := n.(*ast.Field); ok && fl.Tag != nil {
 				declaring[fl.Tag] = true
@@ -126,7 +126,11 @@ func run(pass *analysis.Pass) (any, error) {
 			if err != nil {
 				return true
 			}
-			if h, ok := all[v]; ok {
+			h, ok := near[v]
+			if !ok && !typed[lit] {
+				h, ok = Known[v]
+			}
+			if ok {
 				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: lit.Value + " repeats a declared key",
 					Message: fmt.Sprintf("%s repeats the key declared by %s; use the declared value", lit.Value, h)})
 			}
@@ -134,6 +138,44 @@ func run(pass *analysis.Pass) (any, error) {
 		})
 	}
 	return nil, nil
+}
+
+// typedConsts are the literals of f that declare a constant of a defined string
+// type. Such a constant is a declared value itself, of another kind: the action
+// "orders.delete" isn't the permission of the page that has the same key, and
+// each is renamed alone. So it repeats a key only when the package could have
+// used the key's own value (a package in reach declares it), and not when the
+// texts are the same and nothing more.
+func typedConsts(pass *analysis.Pass, f *ast.File) map[*ast.BasicLit]bool {
+	out := map[*ast.BasicLit]bool{}
+	for _, d := range f.Decls {
+		gen, ok := d.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			vs := spec.(*ast.ValueSpec)
+			for i, v := range vs.Values {
+				if i >= len(vs.Names) {
+					break
+				}
+				c := pass.TypesInfo.Defs[vs.Names[i]]
+				if c == nil {
+					continue
+				}
+				if _, ok := types.Unalias(c.Type()).(*types.Named); !ok {
+					continue
+				}
+				if call, ok := v.(*ast.CallExpr); ok && len(call.Args) == 1 {
+					v = call.Args[0] // Action("orders.pack")
+				}
+				if lit, ok := v.(*ast.BasicLit); ok {
+					out[lit] = true
+				}
+			}
+		}
+	}
+	return out
 }
 
 // holder names what a declaring call is assigned to, such as
