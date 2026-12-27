@@ -20,9 +20,9 @@
 //   - neither, so the call counts as one that found nothing. The other way
 //     round, `if x, err := f(ctx); err == nil`, is this kind too.
 //
-// Only a call that takes a context.Context counts, and one of a function
-// literal that uses one: it asks something outside the program, which can fail
-// by itself. A call without one works on what it was given, as strconv.Atoi, a
+// Only a call that takes a context.Context counts, one of a function literal
+// that uses one, and a row's Scan: it asks something outside the program, which
+// can fail by itself. A call without one works on what it was given, as strconv.Atoi, a
 // currency's Parse and json.Unmarshal do. What it refuses is the caller's
 // input, and a refusal is the right answer to that.
 //
@@ -69,60 +69,127 @@ func run(pass *analysis.Pass) (any, error) {
 
 func check(pass *analysis.Pass, prefix string, s *ast.IfStmt, seen *errs) {
 	for _, op := range []token.Token{token.NEQ, token.EQL} {
-		for _, id := range compared(pass, s.Cond, op) {
-			obj := pass.TypesInfo.Uses[id]
-			calls := seen.madeBy(obj, id.Pos())
-			if len(calls) == 0 || calls[0] == nil {
-				continue
+		for _, c := range compared(pass, s.Cond, op) {
+			obj, calls := types.Object(nil), []*ast.CallExpr{c.call}
+			if c.id != nil {
+				obj = pass.TypesInfo.Uses[c.id]
+				calls = seen.madeBy(obj, c.id.Pos())
 			}
-			call := calls[0]
-			if !seen.canFail(call) || inCall(pass, obj, s.Cond) || seen.lookedAt(obj, s, call) || op == token.EQL && seen.asksAgain(s, call) {
-				continue
-			}
-			// answer is what runs on a fault, nil when s has nothing for it.
-			answer := ast.Stmt(s.Body)
-			if op == token.EQL {
-				answer = s.Else
-			}
-			kind, told := "counts as nothing found", "return the error, or say what it was"
-			if answer != nil {
-				looked, text := uses(pass, obj, answer)
-				if looked || text && leaves(answer) || failsAnother(pass, answer) {
-					continue
-				}
-				if text {
-					kind = "is kept as text"
-				} else if r := refusal(pass, prefix, answer); r != "" {
-					kind, told = "is answered with "+r, "ask errors.Is for the refusal it means, and return any other error"
+			// The nearest call whose fault nothing looks at. One finding is enough.
+			for _, call := range calls {
+				if call != nil && seen.canFail(call) && report(pass, prefix, s, seen, op, c, obj, call) {
+					break
 				}
 			}
-			what := "a fault of " + types.ExprString(call.Fun) + " " + kind
-			pass.Report(analysis.Diagnostic{Pos: s.Pos(), URL: pass.Analyzer.URL, Category: what, Message: what + "; " + told})
 		}
 	}
 }
 
-// compared are the errors that cond compares with nil by op, alone or beside
-// other conditions.
-func compared(pass *analysis.Pass, cond ast.Expr, op token.Token) (ids []*ast.Ident) {
-	ast.Inspect(cond, func(n ast.Node) bool {
-		if _, ok := n.(*ast.FuncLit); ok {
+// report reports whether s drops the fault of call that obj holds, and says so.
+func report(pass *analysis.Pass, prefix string, s *ast.IfStmt, seen *errs, op token.Token, c comparison, obj types.Object, call *ast.CallExpr) bool {
+	// answer is what runs on a fault, nil when s has nothing for it.
+	answer := ast.Stmt(s.Body)
+	if op == token.EQL {
+		answer = s.Else
+	}
+	gone := c.sure && answer != nil && leaves(answer) && !jumps(answer)
+	if seen.mentions(obj, call, s.Cond) || seen.lookedAt(obj, s, call, gone) || op == token.EQL && seen.asksAgain(s, call) {
+		return false
+	}
+	kind, told := "counts as nothing found", "return the error, or say what it was"
+	if answer != nil {
+		looked, text := seen.uses(obj, call, answer)
+		if looked || text && leaves(answer) || seen.failsAnother(answer) {
 			return false
 		}
-		b, ok := n.(*ast.BinaryExpr)
-		if !ok || b.Op != op {
-			return true
+		if text {
+			kind = "is kept as text"
+		} else if r := refusal(pass, prefix, answer); r != "" {
+			kind, told = "is answered with "+r, "ask errors.Is for the refusal it means, and return any other error"
 		}
-		x, y := ast.Unparen(b.X), ast.Unparen(b.Y)
-		if pass.TypesInfo.Types[x].IsNil() {
-			x, y = y, x
+	}
+	what := "a fault of " + name(pass, call) + " " + kind
+	pass.Report(analysis.Diagnostic{Pos: s.Pos(), URL: pass.Analyzer.URL, Category: what, Message: what + "; " + told})
+	return true
+}
+
+// name is the function that call calls, as it is written, or as its type and its
+// name where other calls or texts stand before it.
+func name(pass *analysis.Pass, call *ast.CallExpr) string {
+	plain := true
+	ast.Inspect(call.Fun, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.CallExpr, *ast.BasicLit, *ast.CompositeLit, *ast.FuncLit:
+			plain = false
 		}
-		if id, ok := x.(*ast.Ident); ok && pass.TypesInfo.Types[y].IsNil() && isError(pass.TypesInfo.TypeOf(id)) {
-			ids = append(ids, id)
-		}
-		return true
+		return plain
 	})
-	return ids
+	fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
+	if plain || !ok {
+		return types.ExprString(call.Fun)
+	}
+	if recv := fn.Signature().Recv(); recv != nil {
+		return types.TypeString(recv.Type(), func(*types.Package) string { return "" }) + "." + fn.Name()
+	}
+	return fn.Name()
+}
+
+// comparison is an error that a condition compares with nil: a variable, or a
+// call whose error has no name.
+type comparison struct {
+	id   *ast.Ident
+	call *ast.CallExpr
+	sure bool // a fault always gets to the branch for one, whatever else is asked
+}
+
+// compared are the errors that cond compares with nil by op, alone or beside
+// other conditions.
+func compared(pass *analysis.Pass, cond ast.Expr, op token.Token) (found []comparison) {
+	// With ||, one != nil is enough for the if. With &&, one != nil is for the else.
+	through := token.LOR
+	if op == token.EQL {
+		through = token.LAND
+	}
+	var in func(e ast.Expr, sure bool)
+	in = func(e ast.Expr, sure bool) {
+		ast.Inspect(e, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.ParenExpr:
+				return true
+			case *ast.BinaryExpr:
+				if n.Op == token.LAND || n.Op == token.LOR {
+					in(n.X, sure && n.Op == through)
+					in(n.Y, sure && n.Op == through)
+					return false
+				}
+				if n.Op != op {
+					sure = false
+					return true
+				}
+				x, y := ast.Unparen(n.X), ast.Unparen(n.Y)
+				if pass.TypesInfo.Types[x].IsNil() {
+					x, y = y, x
+				}
+				if !pass.TypesInfo.Types[y].IsNil() || !isError(pass.TypesInfo.TypeOf(x)) {
+					sure = false
+					return true
+				}
+				switch x := x.(type) {
+				case *ast.Ident:
+					found = append(found, comparison{id: x, sure: sure})
+				case *ast.CallExpr:
+					found = append(found, comparison{call: x, sure: sure})
+				}
+			case ast.Expr:
+				sure = false // a !, a call's argument, and so on
+			}
+			return true
+		})
+	}
+	in(cond, true)
+	return found
 }
 
 var errorType = types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
@@ -136,13 +203,20 @@ type errs struct {
 	made  map[types.Object][]assignment
 	reads map[types.Object][]token.Pos
 	nils  map[token.Pos]bool            // the reads that only compare with nil
+	conds map[token.Pos]bool            // those of them that a condition asks
 	funcs map[types.Object]*ast.FuncLit // the function literals that variables hold
-	bare  []token.Pos                   // the returns that name nothing
+	bare  []bare                        // the returns that name nothing
 	next  map[ast.Stmt][]ast.Stmt       // what follows an if in its block
+}
+
+type bare struct {
+	at token.Pos
+	of *ast.FuncType // of the function that it ends
 }
 
 type assignment struct {
 	at    token.Pos     // its end
+	value ast.Expr      // what it gives, or the call that gives it with others
 	call  *ast.CallExpr // nil for a value that no call made
 	block ast.Node      // the block that it stands in
 }
@@ -152,7 +226,7 @@ func (a assignment) sameBlock(pos token.Pos) bool {
 }
 
 func read(pass *analysis.Pass, f *ast.File) *errs {
-	e := &errs{pass: pass, made: map[types.Object][]assignment{}, reads: map[types.Object][]token.Pos{}, nils: map[token.Pos]bool{}, funcs: map[types.Object]*ast.FuncLit{}, next: map[ast.Stmt][]ast.Stmt{}}
+	e := &errs{pass: pass, made: map[types.Object][]assignment{}, reads: map[types.Object][]token.Pos{}, nils: map[token.Pos]bool{}, conds: map[token.Pos]bool{}, funcs: map[types.Object]*ast.FuncLit{}, next: map[ast.Stmt][]ast.Stmt{}}
 	written := map[*ast.Ident]bool{}
 	var stack []ast.Node
 	block := ast.Node(f)
@@ -176,7 +250,7 @@ func read(pass *analysis.Pass, f *ast.File) *errs {
 				if i < len(lhs)-1 && len(rhs) == 1 {
 					call = nil // an answer of the call's, before its own error
 				}
-				e.made[obj] = append(e.made[obj], assignment{at, call, block})
+				e.made[obj] = append(e.made[obj], assignment{at, r, call, block})
 			}
 		}
 	}
@@ -186,9 +260,14 @@ func read(pass *analysis.Pass, f *ast.File) *errs {
 		} else {
 			stack = append(stack, n)
 		}
-		for _, in := range slices.Backward(stack) {
-			switch in.(type) {
+		for i, in := range slices.Backward(stack) {
+			switch in := in.(type) {
 			case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause, *ast.File:
+				block = in
+			case *ast.IfStmt: // what an else if begins with runs only when the if's body doesn't
+				if before, ok := stack[max(i-1, 0)].(*ast.IfStmt); !ok || before.Else != ast.Stmt(in) {
+					continue
+				}
 				block = in
 			default:
 				continue
@@ -215,10 +294,13 @@ func read(pass *analysis.Pass, f *ast.File) *errs {
 		case *ast.BinaryExpr:
 			if x, y := ast.Unparen(n.X), ast.Unparen(n.Y); pass.TypesInfo.Types[x].IsNil() || pass.TypesInfo.Types[y].IsNil() {
 				e.nils[x.Pos()], e.nils[y.Pos()] = true, true
+				if asked(stack) {
+					e.conds[x.Pos()], e.conds[y.Pos()] = true, true
+				}
 			}
 		case *ast.ReturnStmt:
 			if len(n.Results) == 0 {
-				e.bare = append(e.bare, n.Pos())
+				e.bare = append(e.bare, bare{n.Pos(), funcType(stack)})
 			}
 		case *ast.Ident:
 			if obj := pass.TypesInfo.Uses[n]; obj != nil && !written[n] && isError(obj.Type()) {
@@ -228,6 +310,33 @@ func read(pass *analysis.Pass, f *ast.File) *errs {
 		return true
 	})
 	return e
+}
+
+// asked reports whether the last node of stack stands in the condition of an if.
+func asked(stack []ast.Node) bool {
+	at := stack[len(stack)-1]
+	for _, in := range slices.Backward(stack) {
+		switch in := in.(type) {
+		case *ast.IfStmt:
+			return in.Cond.Pos() <= at.Pos() && at.Pos() < in.Cond.End()
+		case ast.Stmt, *ast.FuncLit:
+			return false
+		}
+	}
+	return false
+}
+
+// funcType is the type of the function that the last node of stack stands in.
+func funcType(stack []ast.Node) *ast.FuncType {
+	for _, in := range slices.Backward(stack) {
+		switch in := in.(type) {
+		case *ast.FuncLit:
+			return in.Type
+		case *ast.FuncDecl:
+			return in.Type
+		}
+	}
+	return nil
 }
 
 // madeBy are the calls whose errors obj may hold at pos, the nearest first, as
@@ -248,20 +357,27 @@ func (e *errs) madeBy(obj types.Object, pos token.Pos) (calls []*ast.CallExpr) {
 
 // lookedAt reports whether the code around s does something with the error
 // that call made: it reads it, or a return that names nothing hands it on. A
-// comparison with nil after s is no look, and one before s is where the error
-// was dealt with, or the finding.
-func (e *errs) lookedAt(obj types.Object, s *ast.IfStmt, call *ast.CallExpr) bool {
+// comparison with nil after s is no look. One that an if before it asks is where
+// the error was dealt with, or the finding. With gone, a fault doesn't get past s.
+func (e *errs) lookedAt(obj types.Object, s *ast.IfStmt, call *ast.CallExpr, gone bool) bool {
 	reads := e.reads[obj]
 	if v, ok := obj.(*types.Var); ok && v.Kind() == types.ResultVar {
-		for _, at := range e.bare {
-			if at >= s.End() && obj.Parent().Contains(at) {
-				reads = append(reads[:len(reads):len(reads)], at)
+		for _, r := range e.bare {
+			if r.at >= s.End() && r.of != nil && r.of.Pos() <= obj.Pos() && obj.Pos() < r.of.End() {
+				reads = append(reads[:len(reads):len(reads)], r.at)
 			}
 		}
 	}
 	return slices.ContainsFunc(reads, func(at token.Pos) bool {
-		inside := s.Pos() <= at && at < s.End()
-		return !inside && (at < s.Pos() || !e.nils[at]) && slices.Contains(e.madeBy(obj, at), call)
+		switch {
+		case at < s.Pos():
+			if e.nils[at] && !e.conds[at] {
+				return false
+			}
+		case at < s.End() || gone || e.nils[at]:
+			return false
+		}
+		return slices.Contains(e.madeBy(obj, at), call)
 	})
 }
 
@@ -295,6 +411,9 @@ func (e *errs) canFail(call *ast.CallExpr) bool {
 	if fn, ok := typeutil.Callee(e.pass.TypesInfo, call).(*types.Func); ok && fn.FullName() == "net/http.NewRequestWithContext" {
 		return false // it asks nobody: only an address that can't be one fails it
 	}
+	if e.scans(call) {
+		return true
+	}
 	for _, a := range call.Args {
 		if isContext(e.pass.TypesInfo.TypeOf(a)) {
 			return true
@@ -318,41 +437,52 @@ func (e *errs) canFail(call *ast.CallExpr) bool {
 	return found
 }
 
+// scans reports whether call is a row's Scan(...any) error, as those of
+// database/sql and pgx, which wait for the database.
+func (e *errs) scans(call *ast.CallExpr) bool {
+	fn, ok := typeutil.Callee(e.pass.TypesInfo, call).(*types.Func)
+	if !ok || fn.Name() != "Scan" {
+		return false
+	}
+	sig := fn.Signature()
+	return sig.Recv() != nil && sig.Variadic() && sig.Params().Len() == 1 && sig.Results().Len() == 1 && isError(sig.Results().At(0).Type())
+}
+
 func isContext(t types.Type) bool {
 	n, ok := types.Unalias(t).(*types.Named)
 	return ok && n.Obj().Name() == "Context" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "context"
 }
 
-// inCall reports whether cond gives the error to a function, as errors.Is.
-func inCall(pass *analysis.Pass, obj types.Object, cond ast.Expr) bool {
+// mentions reports whether cond gives the error of call that obj holds to a
+// function, as errors.Is.
+func (e *errs) mentions(obj types.Object, call *ast.CallExpr, cond ast.Expr) bool {
 	found := false
 	ast.Inspect(cond, func(n ast.Node) bool {
-		if c, ok := n.(*ast.CallExpr); ok && mentions(pass, obj, c) {
-			found = true
+		if c, ok := n.(*ast.CallExpr); ok {
+			looked, text := e.uses(obj, call, c)
+			found = found || looked || text
 		}
 		return !found
 	})
 	return found
 }
 
-func mentions(pass *analysis.Pass, obj types.Object, n ast.Node) bool {
-	looked, text := uses(pass, obj, n)
-	return looked || text
-}
-
-// uses reports whether n does anything with the error itself, and whether it
-// takes its text.
-func uses(pass *analysis.Pass, obj types.Object, n ast.Node) (looked, text bool) {
+// uses reports whether n does anything with the error of call that obj holds,
+// and whether it takes its text. To give obj another value is not to look at it.
+func (e *errs) uses(obj types.Object, call *ast.CallExpr, n ast.Node) (looked, text bool) {
+	holds := func(id *ast.Ident) bool {
+		return obj != nil && slices.Contains(e.reads[obj], id.Pos()) && slices.Contains(e.madeBy(obj, id.Pos()), call)
+	}
 	ast.Inspect(n, func(n ast.Node) bool {
 		if c, ok := n.(*ast.CallExpr); ok && len(c.Args) == 0 {
 			if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && s.Sel.Name == "Error" {
-				if id, ok := ast.Unparen(s.X).(*ast.Ident); ok && pass.TypesInfo.Uses[id] == obj {
+				if id, ok := ast.Unparen(s.X).(*ast.Ident); ok && holds(id) {
 					text = true
 					return false
 				}
 			}
 		}
-		if id, ok := n.(*ast.Ident); ok && pass.TypesInfo.Uses[id] == obj {
+		if id, ok := n.(*ast.Ident); ok && holds(id) {
 			looked = true
 		}
 		return true
@@ -371,9 +501,23 @@ func leaves(s ast.Stmt) bool {
 	return ok
 }
 
+// jumps reports whether s may go on after itself by a break, a continue or a
+// goto, one of a loop inside it too.
+func jumps(s ast.Stmt) bool {
+	found := false
+	ast.Inspect(s, func(n ast.Node) bool {
+		if _, ok := n.(*ast.BranchStmt); ok {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
 // failsAnother reports whether s returns an error that a variable of its
 // function holds, or ends the program.
-func failsAnother(pass *analysis.Pass, s ast.Stmt) bool {
+func (e *errs) failsAnother(s ast.Stmt) bool {
+	pass := e.pass
 	found := false
 	ast.Inspect(s, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -382,7 +526,7 @@ func failsAnother(pass *analysis.Pass, s ast.Stmt) bool {
 		case *ast.ReturnStmt:
 			for _, r := range n.Results {
 				if id, ok := ast.Unparen(r).(*ast.Ident); ok {
-					if v, ok := pass.TypesInfo.Uses[id].(*types.Var); ok && isError(v.Type()) && !declared(v) {
+					if v, ok := pass.TypesInfo.Uses[id].(*types.Var); ok && isError(v.Type()) && !declared(v) && !e.settled(v, id.Pos()) {
 						found = true
 					}
 				}
@@ -398,6 +542,29 @@ func failsAnother(pass *analysis.Pass, s ast.Stmt) bool {
 		return !found
 	})
 	return found
+}
+
+// settled reports whether v holds at pos what the code gave it there: nil, or an
+// error that a package declares.
+func (e *errs) settled(v *types.Var, pos token.Pos) bool {
+	for _, a := range slices.Backward(e.made[v]) {
+		if a.at > pos {
+			continue
+		}
+		if e.pass.TypesInfo.Types[a.value].IsNil() {
+			return true
+		}
+		id, ok := ast.Unparen(a.value).(*ast.Ident)
+		if sel, is := ast.Unparen(a.value).(*ast.SelectorExpr); is {
+			id, ok = sel.Sel, true
+		}
+		if !ok {
+			return false
+		}
+		from, ok := e.pass.TypesInfo.Uses[id].(*types.Var)
+		return ok && declared(from)
+	}
+	return false
 }
 
 func declared(v *types.Var) bool { return v.Pkg() != nil && v.Parent() == v.Pkg().Scope() }

@@ -190,3 +190,185 @@ func reasons(ctx context.Context) error {
 	}
 	return nil
 }
+
+type row struct{}
+
+func (row) Scan(...any) error { return nil }
+
+type shelf struct{}
+
+func (shelf) QueryRow(context.Context, string) row { return row{} }
+func (shelf) In(context.Context) shelf             { return shelf{} }
+func (shelf) Parse(string) error                   { return nil }
+
+// The error is looked at only where no fault gets to.
+func later(ctx context.Context, extra bool) error {
+	err := allow(ctx)
+	if err != nil { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	}
+	if extra {
+		err = allow(ctx)
+	}
+	return err
+}
+
+func laterBare(ctx context.Context) (n int, err error) {
+	n, err = find(ctx)
+	if err != nil { // want `a fault of find is answered with ErrClosed`
+		return 0, ErrClosed
+	}
+	return
+}
+
+// Some faults go on from here, and the return hands them on.
+func laterStill(ctx context.Context, open bool) error {
+	err := allow(ctx)
+	if err != nil && !open {
+		return ErrClosed
+	}
+	for range 3 {
+		if err = allow(ctx); err != nil {
+			if open {
+				break
+			}
+			return ErrClosed
+		}
+	}
+	return err
+}
+
+// The bare return is the literal's own.
+func closureBare(ctx context.Context) (err error) {
+	n, err := find(ctx)
+	if err != nil { // want `a fault of find counts as nothing found`
+		n = 1
+	}
+	defer func() {
+		if n == 0 {
+			return
+		}
+		use(n)
+	}()
+	return nil
+}
+
+func known(ctx context.Context) error {
+	err := allow(ctx)
+	ok := err == nil
+	if err != nil { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	}
+	use(ok)
+	return nil
+}
+
+// Any of the calls that the error may come from.
+func branches(ctx context.Context, raw string) error {
+	var err error
+	if raw == "" {
+		err = allow(ctx)
+	} else {
+		_, err = strconv.Atoi(raw)
+	}
+	if err != nil { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	}
+	return nil
+}
+
+func dealtWith(ctx context.Context, raw string) error {
+	var err error
+	if raw == "" {
+		if err = allow(ctx); err != nil {
+			return err
+		}
+	} else {
+		_, err = strconv.Atoi(raw)
+	}
+	if err != nil {
+		return ErrClosed
+	}
+	return nil
+}
+
+func elseIf(ctx context.Context, ok bool, raw string) error {
+	err := allow(ctx)
+	if ok {
+		use(1)
+	} else if _, err = strconv.Atoi(raw); err != nil {
+		return ErrClosed
+	}
+	if err != nil { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	}
+	return nil
+}
+
+func elseIfAsks(ctx context.Context, ok bool) error {
+	err := allow(ctx)
+	if ok {
+		use(1)
+	} else if _, err = find(ctx); err != nil {
+		return err
+	}
+	if err != nil { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	}
+	return nil
+}
+
+// To write over an error is not to look at it.
+func overwritten(ctx context.Context) error {
+	if err := allow(ctx); err != nil { // want `a fault of allow is answered with ErrClosed`
+		err = nil
+		return ErrClosed
+	}
+	if err := allow(ctx); err != nil { // want `a fault of allow is answered with ErrClosed`
+		err = ErrClosed
+		return err
+	}
+	n, err := find(ctx)
+	if err != nil { // want `a fault of find is answered with ErrClosed`
+		if n, err = strconv.Atoi("1"); err != nil {
+			return ErrClosed
+		}
+	}
+	if n, err = find(ctx); err != nil {
+		if n, err = find(ctx); err != nil {
+			return err
+		}
+	}
+	if err := allow(ctx); err != nil {
+		err = fmt.Errorf("opening: %w", err)
+		return err
+	}
+	use(n)
+	return nil
+}
+
+// A row asks when it is read, whatever its Scan is given.
+func scanned(ctx context.Context, s shelf) error {
+	var n int
+	if err := s.QueryRow(ctx, "select 1").Scan(&n); err != nil { // want `a fault of row.Scan is answered with ErrClosed`
+		return ErrClosed
+	}
+	if err := s.In(ctx).Parse("1"); err != nil {
+		return ErrClosed
+	}
+	return nil
+}
+
+// Compared where it is made, an error can't be looked at.
+func unnamed(ctx context.Context) error {
+	if allow(ctx) != nil { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	}
+	if allow(ctx) == nil { // want `a fault of allow counts as nothing found`
+		use(1)
+	}
+	if allow(ctx) == nil {
+		return nil
+	}
+	return allow(ctx)
+}
