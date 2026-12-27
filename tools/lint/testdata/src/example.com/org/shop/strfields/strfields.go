@@ -2,7 +2,7 @@ package strfields
 
 import "example.com/org/shop/kind"
 
-type Proposal struct {
+type Parcel struct {
 	Kind  string
 	Typed kind.Kind
 	Alias kind.Alias
@@ -11,16 +11,16 @@ type Proposal struct {
 
 type Request struct{ Method string }
 
-// Aliased is a pointer to a Proposal under another name.
-type Aliased = *Proposal
+// Aliased is a pointer to a Parcel under another name.
+type Aliased = *Parcel
 
-func uses(p Proposal, q *Proposal) {
-	if p.Kind == "refund" { // want `Proposal.Kind compared to "refund"; give the field a declared type with constants`
+func uses(p Parcel, q *Parcel) {
+	if p.Kind == "gift" { // want `Parcel.Kind compared to "gift"; give the field a declared type with constants`
 	}
-	if "credit" != q.Kind { // want `Proposal.Kind compared to "credit"; give the field a declared type with constants`
+	if "bulk" != q.Kind { // want `Parcel.Kind compared to "bulk"; give the field a declared type with constants`
 	}
 	switch p.Kind {
-	case "refund": // want `Proposal.Kind switched on "refund"; give the field a declared type with constants`
+	case "gift": // want `Parcel.Kind switched on "gift"; give the field a declared type with constants`
 	case "":
 	}
 	if p.Typed == kind.Tool || p.Note == "" {
@@ -30,9 +30,9 @@ func uses(p Proposal, q *Proposal) {
 	}
 	// And a struct reached through an alias of itself is still named.
 	var a Aliased = &p
-	if a.Kind == "refund" { // want `Proposal.Kind compared to "refund"; give the field a declared type with constants`
+	if a.Kind == "gift" { // want `Parcel.Kind compared to "gift"; give the field a declared type with constants`
 	}
 	local := p.Kind
-	if local == "refund" {
+	if local == "gift" {
 	}
 }

@@ -12,8 +12,8 @@
 //   - a plain-string literal whose text is a declared value, where it is
 //     compared (== or !=), switched on, set as a struct field, assigned to
 //     a variable or field, returned, or, with -enumlit.args, passed as an
-//     argument (s == "active" where s is a string and merchant.Active
-//     exists; dir := "sent" where payment.Sent exists).
+//     argument (s == "active" where s is a string and product.Active
+//     exists; dir := "sent" where parcel.Sent exists).
 //
 // Under neozp-lint a value declared anywhere in the run counts, not only in
 // the packages the checked package imports. The empty string is never

@@ -3,7 +3,7 @@
 // enumeration nobody declared: nothing lists its values, a page cannot
 // label them, and a misspelt word compiles. enumlit catches a literal equal
 // to a declared value; strfields catches the values no one declared yet,
-// such as `in.Kind == "provider_refund"` where Kind is a string.
+// such as `in.Kind == "gift_wrap"` where Kind is a string.
 //
 // It reports a literal compared (== or !=) to, or a case of a switch on, a
 // field whose type has string as its underlying type and no constants, of

@@ -8,7 +8,7 @@
 //   - a literal with letters of a script other than Latin, Cyrillic say,
 //     wherever it stands;
 //   - a literal under a language code in a map of texts by language
-//     (Text{"ar": ..., "en": "Assets"});
+//     (Text{"ar": ..., "en": "Tools"});
 //   - words, a literal or a constant with a space between letters or a
 //     capital first letter, passed to a string parameter or set in a string
 //     field of the module's own that is named for text people read: name,

@@ -1,5 +1,5 @@
 // Package sqlwords reports quoted words in SQL text that repeat a declared
-// enumeration value, such as `where state = 'active'` where merchant.Active
+// enumeration value, such as `where state = 'active'` where product.Active
 // exists. The query and the constant then hold the same value twice, and a
 // renamed or misspelt one fails only when the query runs. Pass the constant
 // as a query parameter instead, or let the database's enum type and its
