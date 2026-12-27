@@ -20,7 +20,7 @@ One check is not about literals:
 
 | Check | Reports | Use instead |
 | --- | --- | --- |
-| `faults` | An `if err != nil`, or an `err == nil`, after which nothing looks at what a call with a `context.Context` returned: the answer is a refusal that the module declares (`return ErrClosed`), the error's text alone, or nothing found. A call that takes a context asks something that can fail by itself, so a database that is gone reads as "you may not", and what would have been tried again isn't | `errors.Is` for the refusal that is meant, and `return err` for the rest |
+| `faults` | An `if err != nil`, or an `err == nil`, after which nothing looks at what a call with a `context.Context` returned: the answer is a refusal that the module declares (`return ErrClosed`), the error's text alone, or nothing found. A call that takes a context, or a row's `Scan`, asks something that can fail by itself, so a database that is gone reads as "you may not", and what would have been tried again isn't | `errors.Is` for the refusal that is meant, and `return err` for the rest |
 
 A call without a context isn't looked at. `strconv.Atoi` or a currency's
 `Parse` refuses what the caller gave it, and answering that with a refusal is
