@@ -372,3 +372,111 @@ func unnamed(ctx context.Context) error {
 	}
 	return allow(ctx)
 }
+
+// A return that names nothing gives the caller what the named error holds.
+func bareInside(ctx context.Context) (n int, err error) {
+	n, err = find(ctx)
+	if err != nil {
+		return
+	}
+	if err = allow(ctx); err == nil {
+		n++
+	} else {
+		return
+	}
+	if err = allow(ctx); err != nil {
+		if cerr := allow(ctx); cerr != nil {
+			return // the first error
+		}
+	}
+	if cerr := allow(ctx); cerr != nil {
+		err = fmt.Errorf("closing %d", n)
+		return
+	}
+	if err = allow(ctx); err != nil { // want `a fault of allow is answered with ErrClosed`
+		err = ErrClosed
+		return
+	}
+	err = nil
+	if m, ferr := find(ctx); ferr != nil { // want `a fault of find counts as nothing found`
+		n += m
+		return
+	}
+	if m, err := find(ctx); err == nil { // want `a fault of find counts as nothing found`
+		n += m
+	}
+	n++
+	return
+}
+
+// Taken back in an if of its own, an error is still one after it.
+func clearedOnce(ctx context.Context) error {
+	err := allow(ctx)
+	if errors.Is(err, ErrClosed) {
+		err = nil
+	}
+	if err != nil {
+		if cerr := allow(ctx); cerr != nil {
+			return err
+		}
+		return err
+	}
+	if cerr := allow(ctx); cerr != nil { // want `a fault of allow is answered with ErrClosed`
+		err = ErrClosed
+		return err
+	}
+	return nil
+}
+
+// A fault that a second question keeps out of the if is looked at in the else.
+func otherBranch(ctx context.Context, some bool) error {
+	if err := allow(ctx); err != nil && ctx.Err() != nil {
+		return ErrClosed
+	} else if err != nil {
+		return err
+	}
+	if err := allow(ctx); err == nil || some {
+		if err != nil {
+			return err
+		}
+	} else {
+		return ErrClosed
+	}
+	if err := allow(ctx); err != nil && some { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	} else if err != nil {
+		use(some)
+	}
+	if err := allow(ctx); err != nil { // want `a fault of allow is answered with ErrClosed`
+		return ErrClosed
+	} else {
+		use(err)
+	}
+	return nil
+}
+
+// Behind a !, != asks what == does.
+func turned(ctx context.Context) error {
+	if n, err := find(ctx); !(err == nil && n > 0) {
+		if err != nil {
+			return err
+		}
+		return ErrClosed
+	}
+	if err := allow(ctx); !(err != nil) {
+		use(1)
+	} else {
+		return err
+	}
+	if n, err := find(ctx); !(err == nil && n > 0) { // want `a fault of find is answered with ErrClosed`
+		return ErrClosed
+	}
+	if n, err := find(ctx); !(err != nil || n == 0) { // want `a fault of find counts as nothing found`
+		use(n)
+	}
+	if n, err := find(ctx); !!(err != nil) { // want `a fault of find is answered with ErrClosed`
+		use(n)
+		return ErrClosed
+	}
+	return nil
+}
