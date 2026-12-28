@@ -480,3 +480,43 @@ func turned(ctx context.Context) error {
 	}
 	return nil
 }
+
+// What a function is given, or a loop reads, is not nil where an if before it took
+// one of its errors away.
+func givenBefore(ctx context.Context, before error, all []error) error {
+	if errors.Is(before, context.Canceled) {
+		before = nil
+	}
+	if before != nil {
+		if cerr := allow(ctx); cerr != nil {
+			return before
+		}
+	}
+	for _, one := range all {
+		if errors.Is(one, context.Canceled) {
+			one = nil
+		}
+		if cerr := allow(ctx); cerr != nil {
+			return one
+		}
+	}
+	return nil
+}
+
+// These begin as nil, and nobody gives them more.
+func beginsNil(ctx context.Context, some bool) (first error) {
+	var err error
+	if some {
+		err = nil
+	}
+	if cerr := allow(ctx); cerr != nil { // want `a fault of allow counts as nothing found`
+		return err
+	}
+	if some {
+		first = nil
+	}
+	if cerr := allow(ctx); cerr != nil { // want `a fault of allow counts as nothing found`
+		return first
+	}
+	return nil
+}

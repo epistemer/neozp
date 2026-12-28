@@ -202,6 +202,7 @@ func isError(t types.Type) bool { return t != nil && types.Implements(t, errorTy
 type errs struct {
 	pass  *analysis.Pass
 	made  map[types.Object][]assignment
+	empty map[types.Object]bool // those that begin as nil: declared without a value, or a result with a name
 	reads map[types.Object][]token.Pos
 	nils  map[token.Pos]bool            // the reads that only compare with nil
 	conds map[token.Pos]bool            // those of them that a condition asks
@@ -227,7 +228,7 @@ func (a assignment) sameBlock(pos token.Pos) bool {
 }
 
 func read(pass *analysis.Pass, f *ast.File) *errs {
-	e := &errs{pass: pass, made: map[types.Object][]assignment{}, reads: map[types.Object][]token.Pos{}, nils: map[token.Pos]bool{}, conds: map[token.Pos]bool{}, funcs: map[types.Object]*ast.FuncLit{}, next: map[ast.Stmt][]ast.Stmt{}}
+	e := &errs{pass: pass, made: map[types.Object][]assignment{}, empty: map[types.Object]bool{}, reads: map[types.Object][]token.Pos{}, nils: map[token.Pos]bool{}, conds: map[token.Pos]bool{}, funcs: map[types.Object]*ast.FuncLit{}, next: map[ast.Stmt][]ast.Stmt{}}
 	written := map[*ast.Ident]bool{}
 	var stack []ast.Node
 	block := ast.Node(f)
@@ -291,6 +292,19 @@ func read(pass *analysis.Pass, f *ast.File) *errs {
 					lhs[i] = id
 				}
 				assign(n.End(), lhs, n.Values)
+				break
+			}
+			for _, id := range n.Names {
+				e.empty[pass.TypesInfo.Defs[id]] = true
+			}
+		case *ast.FuncType:
+			if n.Results == nil {
+				break
+			}
+			for _, r := range n.Results.List {
+				for _, id := range r.Names {
+					e.empty[pass.TypesInfo.Defs[id]] = true
+				}
 			}
 		case *ast.BinaryExpr:
 			if x, y := ast.Unparen(n.X), ast.Unparen(n.Y); pass.TypesInfo.Types[x].IsNil() || pass.TypesInfo.Types[y].IsNil() {
@@ -578,7 +592,8 @@ func (e *errs) handsOn(n *ast.ReturnStmt) bool {
 
 // settled reports whether v holds at pos what the code gave it there: nil, or an
 // error that a package declares. An assignment in a block that pos is not in
-// leaves room for the one before, as in madeBy.
+// leaves room for the one before, as in madeBy, and for what a parameter or the
+// variable of a loop holds from the start.
 func (e *errs) settled(v *types.Var, pos token.Pos) bool {
 	given := false
 	for _, a := range slices.Backward(e.made[v]) {
@@ -588,12 +603,12 @@ func (e *errs) settled(v *types.Var, pos token.Pos) bool {
 		if !e.isGiven(a.value) {
 			return false
 		}
-		given = true
 		if a.sameBlock(pos) {
-			break
+			return true
 		}
+		given = true
 	}
-	return given
+	return given && e.empty[v]
 }
 
 // isGiven reports whether value is nil or an error that a package declares.
