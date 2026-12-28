@@ -89,12 +89,14 @@ newest() { # newest of the versions on stdin
   printf '%s\n' "$best"
 }
 
-# 8. Names that stay private. First, and the end when it finds one: the log is
-# public, and the checks below repeat paths and code.
+# 8. Names that stay private. First, and the end when it finds one or can't look:
+# the log is public, and the checks below repeat paths and code.
 if ! command -v go >/dev/null; then
-  fail "go is not installed, so the check for private names can't run"
+  fail "go is not installed, so the check for private names can't run, and no other does"
+  exit 1
 elif ! (cd "$here/names" && go build -o "$work/names" .); then
-  fail "can't build names, so the check for private names can't run"
+  fail "can't build names, so the check for private names can't run, and no other does"
+  exit 1
 elif ! "$work/names" ${base:+-base "$base"} "$repo"; then
   fail "the other checks wait until that is settled"
   exit 1
