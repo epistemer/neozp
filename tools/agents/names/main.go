@@ -111,19 +111,17 @@ func matches(all []*regexp.Regexp, line string) bool {
 	return slices.ContainsFunc(all, func(re *regexp.Regexp) bool { return re.MatchString(line) })
 }
 
-// shown is a path as a log may say it: with *** for the name in it.
+// shown is a path as a log may say it: with *** for each part that holds a name.
+// Where a name spans parts nothing of the path is shown.
 func (l list) shown(path string) string {
-	for _, re := range slices.Concat(l.always, l.find) {
-		path = re.ReplaceAllStringFunc(path, func(m string) string {
-			hidden := "***"
-			if strings.HasPrefix(m, "/") {
-				hidden = "/" + hidden
-			}
-			if strings.HasSuffix(m, "/") {
-				hidden += "/"
-			}
-			return hidden
-		})
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		if l.in(part) || l.in("/"+part+"/") {
+			parts[i] = "***"
+		}
+	}
+	if path = strings.Join(parts, "/"); l.in(path) {
+		return "***"
 	}
 	return path
 }

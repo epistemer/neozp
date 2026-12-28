@@ -370,16 +370,23 @@ func TestWhoMadeACommit(t *testing.T) {
 func TestAPathIsShownWithoutTheName(t *testing.T) {
 	dir := checkout(t, map[string]string{"README.md": "A shop.\n"})
 	do(t, dir, "switch", "-q", "-c", "field")
-	write(t, dir, map[string]string{"examples/Acme-shop/main.go": "package acme\n", "libs/ac/x.md": "x\n"})
+	write(t, dir, map[string]string{"examples/Acme-shop/main.go": "package acme\n", "libs/ac/ac/x.md": "x\n", "acme/acme_test.go": "x\n", "big/shop.md": "x\n"})
 	commit(t, dir, "A field")
-	code, out := names(t, "always (?i)acme\nfind (^|/)ac(/|$)\n", "", "-base", "main", dir)
-	if code != 1 || strings.Contains(strings.ToLower(out), "acme") || strings.Contains(out, "/ac/") {
+	code, out := names(t, "always (?i)acme\nfind (^|/)ac(/|$)\nfind big/shop\n", "", "-base", "main", dir)
+	if code != 1 || strings.Contains(strings.ToLower(out), "acme") || strings.Contains(out, "/ac/") || strings.Contains(out, "shop.md") {
 		t.Errorf("exit %d\n%s", code, out)
 	}
-	for _, want := range []string{`the path "examples/***-shop/main.go"`, `the path "libs/***/x.md"`, "examples/***-shop/main.go:1 ", `adds in "examples/***-shop/main.go"`} {
+	for _, want := range []string{`the path "examples/***/main.go"`, `the path "libs/***/***/x.md"`, `the path "***/***"`, `the path "***" `, "examples/***/main.go:1 ", `adds in "examples/***/main.go"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
+	}
+}
+
+// What a skip takes out leaves a gap, or its two sides would make a name.
+func TestASkipLeavesAGap(t *testing.T) {
+	if code, out := names(t, "find acme\nskip shop\n", "acshopme\n", "-text"); code != 0 {
+		t.Errorf("exit %d\n%s", code, out)
 	}
 }
 

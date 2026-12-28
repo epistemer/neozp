@@ -89,6 +89,17 @@ newest() { # newest of the versions on stdin
   printf '%s\n' "$best"
 }
 
+# 8. Names that stay private. First, and the end when it finds one: the log is
+# public, and the checks below repeat paths and code.
+if ! command -v go >/dev/null; then
+  fail "go is not installed, so the check for private names can't run"
+elif ! (cd "$here/names" && go build -o "$work/names" .); then
+  fail "can't build names, so the check for private names can't run"
+elif ! "$work/names" ${base:+-base "$base"} "$repo"; then
+  fail "the other checks wait until that is settled"
+  exit 1
+fi
+
 # 1. Agent files.
 for f in CLAUDE.md GEMINI.md; do
   if [ ! -f "$repo/$f" ]; then fail "$f is missing"; continue; fi
@@ -177,17 +188,6 @@ else
   "$work/letters" "$repo" || status=1
 fi
 
-# 8. Names that stay private. The log is public: once one is found, nothing
-# below repeats what the change says.
-named=0
-if ! command -v go >/dev/null; then
-  fail "go is not installed, so the check for private names can't run"
-elif ! (cd "$here/names" && go build -o "$work/names" .); then
-  fail "can't build names, so the check for private names can't run"
-else
-  "$work/names" ${base:+-base "$base"} "$repo" || { status=1; named=1; }
-fi
-
 # 4-6. The repository's own skill.
 pkgs=()
 for n in "${own[@]+"${own[@]}"}"; do
@@ -241,7 +241,7 @@ for n in "${pkgs[@]+"${pkgs[@]}"}"; do
       grep '^[<>]' "$work/apidiff.raw" > "$work/apidiff" || true
       if [ -s "$work/apidiff" ] && [ "$skill_changed" = 0 ]; then
         fail "the exported API changed, but .claude/skills/$n/ didn't; describe the change in the skill (and its .agents copy)"
-        [ "$named" = 1 ] || head -40 "$work/apidiff"
+        head -40 "$work/apidiff"
       elif [ -s "$work/apidiff" ]; then
         note "the exported API changed and so did the skill; reviewers, check the skill covers it"
       fi
