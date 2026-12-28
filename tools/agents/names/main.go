@@ -217,9 +217,8 @@ func (l list) added(dir, hash string) ([]string, error) {
 			return nil, fmt.Errorf("git diff-tree: %q", f[0])
 		}
 		modes, objects := fields[:parents+1], fields[parents+1:]
-		switch modes[parents] {
-		case "000000", "160000": // deleted, or another repository's commit
-			continue
+		if modes[parents] == "000000" {
+			continue // deleted
 		}
 		before := map[string]bool{}
 		isNew := true
@@ -239,6 +238,9 @@ func (l list) added(dir, hash string) ([]string, error) {
 		}
 		if isNew && l.in(name) {
 			out = append(out, fmt.Sprintf("the path %q of commit %s", name, hash[:12]))
+		}
+		if modes[parents] == "160000" {
+			continue // another repository's commit, whose files aren't here
 		}
 		text, err := git(dir, "cat-file", "blob", objects[parents])
 		if err != nil {

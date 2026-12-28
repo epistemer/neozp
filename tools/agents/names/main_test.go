@@ -125,6 +125,25 @@ func TestACommitThatALaterOneTakesBack(t *testing.T) {
 	}
 }
 
+// Another repository inside this one has no file here to read, and its path is
+// public all the same.
+func TestACommitThatAddsAnotherRepository(t *testing.T) {
+	dir := checkout(t, map[string]string{"README.md": "A shop.\n"})
+	do(t, dir, "switch", "-q", "-c", "field")
+	const other = "160000,1111111111111111111111111111111111111111,"
+	do(t, dir, "update-index", "--add", "--cacheinfo", other+"libs/ac", "--cacheinfo", other+"libs/toys")
+	do(t, dir, "commit", "-q", "-m", "Two libraries")
+	do(t, dir, "update-index", "--cacheinfo", "160000,2222222222222222222222222222222222222222,libs/ac")
+	do(t, dir, "commit", "-q", "-m", "A newer one")
+	do(t, dir, "rm", "-q", "--cached", "libs/ac", "libs/toys")
+	do(t, dir, "commit", "-q", "-m", "Without them")
+
+	code, out := names(t, acme, "", "-base", "main", dir)
+	if n := strings.Count(out, "::error::"); code != 1 || n != 1 || !strings.Contains(out, `the path "libs/ac" of commit`) {
+		t.Errorf("exit %d, %d places\n%s", code, n, out)
+	}
+}
+
 // A merge brings what is public already, and is asked for what it adds itself.
 func TestAMerge(t *testing.T) {
 	dir := checkout(t, map[string]string{"a.md": "a\n"})
