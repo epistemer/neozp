@@ -11,6 +11,13 @@
 // fact. The declaring call itself, and generated files, are not reported, nor
 // is a constant of a defined type that has the text of a key declared out of
 // the package's reach: it declares a value of its own.
+//
+// Where the checks read tests (neozp-lint -tests), a literal that copies the
+// whole text of a declared value is reported too, such as "the shop is closed"
+// where errors.Key("errors.shop.closed", "the shop is closed") exists: a test
+// that looks for a page's words fails, far from the cause, when somebody words
+// them better. A text of one word is left out, since a test's own data has the
+// same words.
 package declkeys
 
 import (
@@ -19,7 +26,10 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/epistemer/neozp/tools/lint/internal/enums"
 	"golang.org/x/tools/go/analysis"
@@ -52,6 +62,14 @@ var Declarers = map[string]bool{
 	"github.com/epistemer/cfgx/store.NewKey":            true,
 }
 
+// worded are those of Declarers whose second argument is text people read.
+var worded = map[string]bool{
+	"github.com/epistemer/errors.Key":                   true,
+	"github.com/epistemer/i18n.Key":                     true,
+	"github.com/epistemer/auth/access.Permission":       true,
+	"github.com/epistemer/auth/access.ScopedPermission": true,
+}
+
 // Known holds keys declared anywhere in the program being checked, by
 // packages the checked one may not import. A driver that sees the whole
 // program, such as neozp-lint, fills it from a first run's facts, so a
@@ -59,9 +77,14 @@ var Declarers = map[string]bool{
 // reported too. It is empty under go vet.
 var Known = map[string]string{}
 
+// KnownTexts holds the declared texts, as Known does the keys. It counts only
+// where the checks read tests.
+var KnownTexts = map[string]string{}
+
 // Keys is the keys a package declares: key -> the declaring value and
-// function, such as "pricing.ErrNoTermsYet (errors.Key)".
-type Keys struct{ M map[string]string }
+// function, such as "pricing.ErrNoTermsYet (errors.Key)". Texts is the same
+// for the texts of more than one word that go with the keys.
+type Keys struct{ M, Texts map[string]string }
 
 // AFact marks Keys as a fact.
 func (*Keys) AFact() {}
@@ -69,7 +92,7 @@ func (*Keys) AFact() {}
 func (k *Keys) String() string { return fmt.Sprintf("%d keys", len(k.M)) }
 
 func run(pass *analysis.Pass) (any, error) {
-	own := map[string]string{}
+	own, ownTexts := map[string]string{}, map[string]string{}
 	declaring := map[*ast.BasicLit]bool{}
 	for _, f := range pass.Files {
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -86,26 +109,33 @@ func run(pass *analysis.Pass) (any, error) {
 				return true
 			}
 			declaring[lit] = true
-			if tv, ok := pass.TypesInfo.Types[lit]; ok && tv.Value != nil && tv.Value.Kind() == constant.String {
-				own[constant.StringVal(tv.Value)] = holder(pass, f, call) + " (" + fn.Pkg().Name() + "." + fn.Name() + ")"
+			by := holder(pass, f, call) + " (" + fn.Pkg().Name() + "." + fn.Name() + ")"
+			if key := text(pass, lit); key != "" {
+				own[key] = by
+			}
+			if len(call.Args) > 1 && worded[fn.Pkg().Path()+"."+fn.Name()] {
+				if lit, ok := call.Args[1].(*ast.BasicLit); ok {
+					declaring[lit] = true
+				}
+				if t := text(pass, call.Args[1]); sentence(t) {
+					ownTexts[t] = by
+				}
 			}
 			return true
 		})
 	}
 	if len(own) > 0 {
-		pass.ExportPackageFact(&Keys{M: own})
+		pass.ExportPackageFact(&Keys{M: own, Texts: ownTexts})
 	}
-	near := map[string]string{} // what the package or one that it imports declares
+	near, nearTexts := map[string]string{}, map[string]string{} // what the package or one that it imports declares
 	for _, pf := range pass.AllPackageFacts() {
 		if k, ok := pf.Fact.(*Keys); ok {
-			for key, h := range k.M {
-				near[key] = h
-			}
+			maps.Copy(near, k.M)
+			maps.Copy(nearTexts, k.Texts)
 		}
 	}
-	for key, h := range own {
-		near[key] = h
-	}
+	maps.Copy(near, own)
+	maps.Copy(nearTexts, ownTexts)
 	if len(near) == 0 && len(Known) == 0 {
 		return nil, nil
 	}
@@ -133,11 +163,39 @@ func run(pass *analysis.Pass) (any, error) {
 			if ok {
 				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: lit.Value + " repeats a declared key",
 					Message: fmt.Sprintf("%s repeats the key declared by %s; use the declared value", lit.Value, h)})
+				return true
+			}
+			if h, ok = nearTexts[v]; !ok {
+				h, ok = KnownTexts[v]
+			}
+			if ok && enums.Tests {
+				pass.Report(analysis.Diagnostic{Pos: lit.Pos(), URL: pass.Analyzer.URL, Category: lit.Value + " copies a declared text",
+					Message: fmt.Sprintf("%s copies the text declared by %s; ask the declared value for it", lit.Value, h)})
 			}
 			return true
 		})
 	}
 	return nil, nil
+}
+
+// text is the value of a string constant, "" for anything else.
+func text(pass *analysis.Pass, e ast.Expr) string {
+	if tv := pass.TypesInfo.Types[e]; tv.Value != nil && tv.Value.Kind() == constant.String {
+		return constant.StringVal(tv.Value)
+	}
+	return ""
+}
+
+// sentence reports whether t has more than one word, a format's verbs apart:
+// "%s: %s" and "Total" say nothing about where they come from.
+func sentence(t string) bool {
+	n := 0
+	for w := range strings.FieldsSeq(t) {
+		if !strings.HasPrefix(w, "%") && strings.ContainsFunc(w, unicode.IsLetter) {
+			n++
+		}
+	}
+	return n > 1
 }
 
 // typedConsts are the literals of f that declare a constant of a defined string

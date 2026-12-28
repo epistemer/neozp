@@ -7,6 +7,7 @@ import (
 	"github.com/epistemer/neozp/tools/lint/budget"
 	"github.com/epistemer/neozp/tools/lint/declkeys"
 	"github.com/epistemer/neozp/tools/lint/enumlit"
+	"github.com/epistemer/neozp/tools/lint/faults"
 	"github.com/epistemer/neozp/tools/lint/i18ntext"
 	"github.com/epistemer/neozp/tools/lint/idparams"
 	"github.com/epistemer/neozp/tools/lint/mapkeys"
@@ -52,6 +53,10 @@ func TestIDParams(t *testing.T) {
 
 func TestStrFields(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), strfields.Analyzer, "example.com/org/shop/strfields")
+}
+
+func TestFaults(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), faults.Analyzer, "example.com/org/shop/faults")
 }
 
 func TestPlainConsts(t *testing.T) {
