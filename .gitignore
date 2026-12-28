@@ -1,0 +1,4 @@
+# What go build leaves in a tool's own folder.
+/tools/agents/apisurface/apisurface
+/tools/agents/letters/letters
+/tools/agents/names/names

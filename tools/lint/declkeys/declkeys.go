@@ -82,7 +82,7 @@ var Known = map[string]string{}
 var KnownTexts = map[string]string{}
 
 // Keys is the keys a package declares: key -> the declaring value and
-// function, such as "pricing.ErrNoTermsYet (errors.Key)". Texts is the same
+// function, such as "shelf.ErrEmpty (errors.Key)". Texts is the same
 // for the texts of more than one word that go with the keys.
 type Keys struct{ M, Texts map[string]string }
 
@@ -237,7 +237,7 @@ func typedConsts(pass *analysis.Pass, f *ast.File) map[*ast.BasicLit]bool {
 }
 
 // holder names what a declaring call is assigned to, such as
-// pricing.ErrNoTermsYet, or the package alone.
+// shelf.ErrEmpty, or the package alone.
 func holder(pass *analysis.Pass, f *ast.File, call *ast.CallExpr) string {
 	name := pass.Pkg.Name()
 	ast.Inspect(f, func(n ast.Node) bool {
