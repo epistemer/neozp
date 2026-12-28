@@ -30,9 +30,9 @@ This repository holds only what belongs to none of them alone:
 - [tools/surface](tools/surface): measures how much of each package's exported
   surface Confab uses (D2); the latest run is
   [docs/surface-coverage-2026-12-05.md](docs/surface-coverage-2026-12-05.md).
-- [tools/lint](tools/lint): literal checks for neozp apps, which report a
-  string written where a declared value exists, and the `neozp-lint`
-  command that runs them in CI against a baseline.
+- [tools/lint](tools/lint): checks for neozp apps, which report a string
+  written where a declared value exists, and a fault answered as a refusal,
+  and the `neozp-lint` command that runs them in CI against a baseline.
 - [docs/audits/](docs/audits/) and [docs/reports/](docs/reports/): audits
   and progress reports across the packages.
 
