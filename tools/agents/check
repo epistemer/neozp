@@ -23,8 +23,8 @@
 #      and an Arabic one has an English one beside it with the same fault.
 #   8. No file, path, branch, new commit or pull request text holds a
 #      private app's name (rule 8), for whoever has a list of such names:
-#      $NEOZP_PRIVATE_NAMES, or neozp/private-names in the user's configuration
-#      folder (tools/agents/names says what it looks like). Without a list it
+#      $NEOZP_PRIVATE_NAMES, or the file ~/.config/neozp/private-names
+#      (tools/agents/names says what it looks like). Without a list it
 #      says that nobody looked.
 # With -base REF (a pull request's base), for the repository's own skill:
 #   4. If the exported Go API changed since REF, the skill changed too.
@@ -177,13 +177,15 @@ else
   "$work/letters" "$repo" || status=1
 fi
 
-# 8. Names that stay private.
+# 8. Names that stay private. The log is public: once one is found, nothing
+# below repeats what the change says.
+named=0
 if ! command -v go >/dev/null; then
   fail "go is not installed, so the check for private names can't run"
 elif ! (cd "$here/names" && go build -o "$work/names" .); then
   fail "can't build names, so the check for private names can't run"
 else
-  "$work/names" ${base:+-base "$base"} "$repo" || status=1
+  "$work/names" ${base:+-base "$base"} "$repo" || { status=1; named=1; }
 fi
 
 # 4-6. The repository's own skill.
@@ -239,7 +241,7 @@ for n in "${pkgs[@]+"${pkgs[@]}"}"; do
       grep '^[<>]' "$work/apidiff.raw" > "$work/apidiff" || true
       if [ -s "$work/apidiff" ] && [ "$skill_changed" = 0 ]; then
         fail "the exported API changed, but .claude/skills/$n/ didn't; describe the change in the skill (and its .agents copy)"
-        head -40 "$work/apidiff"
+        [ "$named" = 1 ] || head -40 "$work/apidiff"
       elif [ -s "$work/apidiff" ]; then
         note "the exported API changed and so did the skill; reviewers, check the skill covers it"
       fi

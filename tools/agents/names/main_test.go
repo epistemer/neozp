@@ -75,7 +75,7 @@ func TestFindsEachPlace(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	for _, want := range []string{"README.md:2 ", `the path "ac/main.go"`, "the branch's name", "the message of commit "} {
+	for _, want := range []string{"README.md:2 ", `the path "***/main.go"`, "the branch's name", "the message of commit "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
@@ -114,7 +114,7 @@ func TestACommitThatALaterOneTakesBack(t *testing.T) {
 	commit(t, dir, "Clean up")
 
 	code, out := names(t, acme, "", "-base", "main", dir)
-	if n := strings.Count(out, "::error::"); code != 1 || n != 2 || !strings.Contains(out, `adds in "docs/a b.md"`) || !strings.Contains(out, `the path "ac/x.md"`) {
+	if n := strings.Count(out, "::error::"); code != 1 || n != 2 || !strings.Contains(out, `adds in "docs/a b.md"`) || !strings.Contains(out, `the path "***/x.md"`) {
 		t.Errorf("exit %d, %d places\n%s", code, n, out)
 	}
 	if strings.Contains(out, "as acme does") {
@@ -139,7 +139,7 @@ func TestACommitThatAddsAnotherRepository(t *testing.T) {
 	do(t, dir, "commit", "-q", "-m", "Without them")
 
 	code, out := names(t, acme, "", "-base", "main", dir)
-	if n := strings.Count(out, "::error::"); code != 1 || n != 1 || !strings.Contains(out, `the path "libs/ac" of commit`) {
+	if n := strings.Count(out, "::error::"); code != 1 || n != 1 || !strings.Contains(out, `the path "libs/***" of commit`) {
 		t.Errorf("exit %d, %d places\n%s", code, n, out)
 	}
 }
@@ -357,9 +357,45 @@ func TestWhoMadeACommit(t *testing.T) {
 	dir := checkout(t, map[string]string{"README.md": "A shop.\n"})
 	do(t, dir, "switch", "-q", "-c", "field")
 	do(t, dir, "commit", "-q", "--allow-empty", "--author", "A <a@acme.test>", "-m", "One")
-	commit(t, dir, "Two")
+	do(t, dir, "-c", "user.name=Acme", "commit", "-q", "--allow-empty", "--author", "A <a@b.test>", "-m", "Two")
+	commit(t, dir, "Three")
 	code, out := names(t, acme, "", "-base", "main", dir)
-	if n := strings.Count(out, "::error::"); code != 1 || n != 1 || !strings.Contains(out, "who made commit ") || strings.Contains(out, "a@acme") {
+	if n := strings.Count(out, "::error::"); code != 1 || n != 2 || !strings.Contains(out, "who made commit ") || strings.Contains(out, "a@acme") {
 		t.Errorf("exit %d, %d places\n%s", code, n, out)
+	}
+}
+
+// A log is public and stays when a branch is taken back, so a path is shown
+// without the name in it.
+func TestAPathIsShownWithoutTheName(t *testing.T) {
+	dir := checkout(t, map[string]string{"README.md": "A shop.\n"})
+	do(t, dir, "switch", "-q", "-c", "field")
+	write(t, dir, map[string]string{"examples/Acme-shop/main.go": "package acme\n", "libs/ac/x.md": "x\n"})
+	commit(t, dir, "A field")
+	code, out := names(t, "always (?i)acme\nfind (^|/)ac(/|$)\n", "", "-base", "main", dir)
+	if code != 1 || strings.Contains(strings.ToLower(out), "acme") || strings.Contains(out, "/ac/") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	for _, want := range []string{`the path "examples/***-shop/main.go"`, `the path "libs/***/x.md"`, "examples/***-shop/main.go:1 ", `adds in "examples/***-shop/main.go"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+}
+
+// ~/.config is looked in on every system, also where programs keep their
+// settings elsewhere.
+func TestListFromTheHomeFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "elsewhere"))
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("AppData", filepath.Join(home, "elsewhere"))
+	t.Setenv(variable, "")
+	os.Unsetenv(variable)
+	write(t, home, map[string]string{".config/neozp/private-names": acme})
+	var out bytes.Buffer
+	if code := run([]string{"-text"}, strings.NewReader("for acme\n"), &out, &out); code != 1 {
+		t.Errorf("exit %d\n%s", code, out.String())
 	}
 }

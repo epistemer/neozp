@@ -6,8 +6,8 @@
 //
 // The list of names never stands in a public repository. It is the text of
 // $NEOZP_PRIVATE_NAMES, which a repository's CI fills from a secret of that
-// name, or else the file neozp/private-names in the user's configuration
-// folder. Each line is a word and a regular expression (Go's):
+// name, or else the file neozp/private-names in ~/.config or in the folder
+// where the system keeps a user's settings. Each line is a word and a regular expression (Go's):
 //
 //	always (?i)acme
 //	find (?i)\bac\b
@@ -26,7 +26,7 @@
 // even where a later commit takes it out again. In a GitHub workflow for a pull
 // request it also reads the request's title, text and branch. It exits 1 when it
 // finds a name and 2 when it can't look. It says where a name is and never
-// repeats it, a path aside, because a workflow's log is public.
+// repeats it, because a workflow's log is public.
 package main
 
 import (
@@ -102,13 +102,30 @@ func (l list) in(line string) bool {
 		return false
 	}
 	for _, re := range l.skip {
-		line = re.ReplaceAllString(line, "")
+		line = re.ReplaceAllString(line, " ")
 	}
 	return matches(l.find, line)
 }
 
 func matches(all []*regexp.Regexp, line string) bool {
 	return slices.ContainsFunc(all, func(re *regexp.Regexp) bool { return re.MatchString(line) })
+}
+
+// shown is a path as a log may say it: with *** for the name in it.
+func (l list) shown(path string) string {
+	for _, re := range slices.Concat(l.always, l.find) {
+		path = re.ReplaceAllStringFunc(path, func(m string) string {
+			hidden := "***"
+			if strings.HasPrefix(m, "/") {
+				hidden = "/" + hidden
+			}
+			if strings.HasSuffix(m, "/") {
+				hidden += "/"
+			}
+			return hidden
+		})
+	}
+	return path
 }
 
 // scan gives the number of each line of text that holds a name.
@@ -145,7 +162,7 @@ func (l list) repository(dir, base string) ([]string, error) {
 			return nil, errors.New("git knows no files there")
 		}
 		if l.in(name) {
-			out = append(out, fmt.Sprintf("the path %q", name))
+			out = append(out, fmt.Sprintf("the path %q", l.shown(name)))
 		}
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		info, err := os.Lstat(path)
@@ -168,7 +185,7 @@ func (l list) repository(dir, base string) ([]string, error) {
 			return nil, err
 		}
 		for _, n := range l.scan(decoded(data)) {
-			out = append(out, fmt.Sprintf("%s:%d", name, n))
+			out = append(out, fmt.Sprintf("%s:%d", l.shown(name), n))
 		}
 	}
 	branch, err := git(dir, "rev-parse", "--abbrev-ref", "HEAD")
@@ -251,7 +268,7 @@ func (l list) added(dir, hash string) ([]string, error) {
 			}
 		}
 		if isNew && l.in(name) {
-			out = append(out, fmt.Sprintf("the path %q of commit %s", name, hash[:12]))
+			out = append(out, fmt.Sprintf("the path %q of commit %s", l.shown(name), hash[:12]))
 		}
 		if modes[parents] == "160000" {
 			continue // another repository's commit, whose files aren't here
@@ -262,7 +279,7 @@ func (l list) added(dir, hash string) ([]string, error) {
 		}
 		for line := range strings.SplitSeq(decoded([]byte(text)), "\n") {
 			if line = strings.TrimSuffix(line, "\r"); !before[line] && l.in(line) {
-				out = append(out, fmt.Sprintf("what commit %s adds in %q", hash[:12], name))
+				out = append(out, fmt.Sprintf("what commit %s adds in %q", hash[:12], l.shown(name)))
 				break
 			}
 		}
@@ -344,15 +361,21 @@ func private() (string, error) {
 	if text, ok := os.LookupEnv(variable); ok {
 		return text, nil
 	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", nil // no such folder, so no list
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".config"))
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "neozp", "private-names"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+	if dir, err := os.UserConfigDir(); err == nil {
+		dirs = append(dirs, dir)
 	}
-	return string(data), err
+	for _, dir := range dirs {
+		data, err := os.ReadFile(filepath.Join(dir, "neozp", "private-names"))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		return string(data), err
+	}
+	return "", nil
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

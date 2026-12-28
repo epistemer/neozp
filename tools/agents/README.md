@@ -16,12 +16,11 @@ Gemini and agy read the same rules and no skill ships stale.
   and ℹ of the emoji. A fork marks the files it takes unchanged from upstream
   with `linguist-vendored` in `.gitattributes`: those are read only for Arabic.
 - `names`: looks for the names of private apps (rule 8) in a repository, its
-  branch, its new commits (what each says and adds) and its pull request's
+  branch, its new commits (what each says and adds, and who made it) and its pull request's
   text; `check` runs it. A name that a later commit took out is still found, as
   a push shows both: amend the commit, or rebase. The names are never here: they come from the secret
   `NEOZP_PRIVATE_NAMES` in CI, and from `$NEOZP_PRIVATE_NAMES` or the file
-  `neozp/private-names` in your configuration folder (`~/.config` on Linux)
-  elsewhere. The private app's repository says how to fill it. A push is public
+  `~/.config/neozp/private-names` elsewhere. The private app's repository says how to fill it. A push is public
   at once, so run it before: `check -base origin/main` on the branch, and
   `(cd ../neozp/tools/agents/names && go run . -text) < body.md` on a text you
   are about to post. GitHub gives a fork's pull request no secrets, so there it
