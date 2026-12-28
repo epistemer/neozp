@@ -9,21 +9,24 @@
 // name, or else the file neozp/private-names in the user's configuration
 // folder. Each line is a word and a regular expression (Go's):
 //
-//	find (?i)\bacme\b
-//	skip (?i)acme\.example
+//	always (?i)acme
+//	find (?i)\bac\b
+//	skip (?i)ac\.example
 //
-// What a skip matches is taken out of a line before the finds look at it. Empty
-// lines and lines that start with # are left out. Without a list it says that
+// always is for a name that turns up nowhere by chance: every line is read for
+// it, whole. find is for a short one, which data and other words hold too: what
+// a skip matches is taken out of a line first, and a very long line is passed
+// over. Empty lines and lines that start with # are left out. Without a list it says that
 // it didn't look, and passes: someone who has no private app has nothing to
 // look for.
 //
 // In DIR it reads the files, but for the ignored ones, and their paths, the
 // branch's name, and with -base the commits that REF doesn't have: their
-// messages, and what each adds, because a push makes that public even where a
-// later commit takes it out again. In a GitHub workflow for a pull request it
-// also reads the request's title, text and branch. It exits 1 when it finds a name and 2 when it can't look. It says
-// where a name is and never repeats it, a path aside, because a workflow's log
-// is public.
+// messages, who made them, and what each adds, because a push makes that public
+// even where a later commit takes it out again. In a GitHub workflow for a pull
+// request it also reads the request's title, text and branch. It exits 1 when it
+// finds a name and 2 when it can't look. It says where a name is and never
+// repeats it, a path aside, because a workflow's log is public.
 package main
 
 import (
@@ -46,15 +49,15 @@ import (
 
 const variable = "NEOZP_PRIVATE_NAMES"
 
-// longest is the longest line that is read as text. A longer one is data, such
-// as an encoded file, where a short name turns up by chance.
+// longest is the longest line that is read for a short name. A longer one is
+// data, such as an encoded file, where a short name turns up by chance.
 const longest = 4000
 
 // checksum is a hash as go.sum and package-lock.json write it, where one does
 // too. It is as long as such a hash is: what only begins like one is read.
 var checksum = regexp.MustCompile(`\b(h1:[A-Za-z0-9+/]{43}=|sha1-[A-Za-z0-9+/]{27}=|sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)`)
 
-type list struct{ find, skip []*regexp.Regexp }
+type list struct{ always, find, skip []*regexp.Regexp }
 
 // parse reads a list. Its errors give a line's number and not its text.
 func parse(text string) (list, error) {
@@ -74,34 +77,38 @@ func parse(text string) (list, error) {
 			return list{}, fmt.Errorf("line %d of the list matches an empty text, so it would match everywhere", i+1)
 		}
 		switch word {
+		case "always":
+			l.always = append(l.always, re)
 		case "find":
 			l.find = append(l.find, re)
 		case "skip":
 			l.skip = append(l.skip, re)
 		default:
-			return list{}, fmt.Errorf("line %d of the list starts with neither find nor skip", i+1)
+			return list{}, fmt.Errorf("line %d of the list starts with none of always, find and skip", i+1)
 		}
 	}
-	if len(l.skip) > 0 && len(l.find) == 0 {
+	if len(l.skip) > 0 && len(l.always)+len(l.find) == 0 {
 		return list{}, errors.New("the list has nothing to find")
 	}
 	return l, nil
 }
 
 func (l list) in(line string) bool {
+	line = checksum.ReplaceAllString(line, " ")
+	if matches(l.always, line) {
+		return true
+	}
 	if len(line) > longest {
 		return false
 	}
-	line = checksum.ReplaceAllString(line, " ")
 	for _, re := range l.skip {
 		line = re.ReplaceAllString(line, "")
 	}
-	for _, re := range l.find {
-		if re.MatchString(line) {
-			return true
-		}
-	}
-	return false
+	return matches(l.find, line)
+}
+
+func matches(all []*regexp.Regexp, line string) bool {
+	return slices.ContainsFunc(all, func(re *regexp.Regexp) bool { return re.MatchString(line) })
 }
 
 // scan gives the number of each line of text that holds a name.
@@ -185,6 +192,13 @@ func (l list) repository(dir, base string) ([]string, error) {
 		}
 		if len(l.scan(message)) > 0 {
 			out = append(out, "the message of commit "+hash[:12])
+		}
+		who, err := git(dir, "show", "-s", "--format=%an %ae%n%cn %ce", hash)
+		if err != nil {
+			return nil, err
+		}
+		if len(l.scan(who)) > 0 {
+			out = append(out, "who made commit "+hash[:12])
 		}
 		added, err := l.added(dir, hash)
 		if err != nil {
@@ -365,7 +379,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return broken(err)
 	}
-	if len(l.find) == 0 {
+	if len(l.always)+len(l.find) == 0 {
 		fmt.Fprintf(stdout, "::notice::no list of private names here ($%s), so nobody looked for one\n", variable)
 		return 0
 	}

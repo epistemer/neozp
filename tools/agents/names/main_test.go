@@ -330,3 +330,36 @@ func TestPullRequest(t *testing.T) {
 		}
 	}
 }
+
+// A short name turns up in data by chance, and so a long line isn't looked at for
+// one, nor what a skip takes out. A whole name doesn't.
+func TestAWholeNameInData(t *testing.T) {
+	list := "always (?i)acme\nfind \\bac\\b\nskip [a-z_]{60,}\n"
+	long := strings.Repeat("x", longest)
+	for text, want := range map[string]int{
+		"a " + strings.Repeat("test_", 12) + "acme_orders b\n": 1,
+		`{"a":"` + long + `","b":"Acme"}` + "\n":               1,
+		long + " ac\n":                                         0,
+		"for ac\n":                                             1,
+		"h1:acme" + strings.Repeat("a", 39) + "=\n":            0,
+	} {
+		if code, out := names(t, list, text, "-text"); code != want {
+			t.Errorf("%.80q: exit %d, want %d\n%s", text, code, want, out)
+		}
+	}
+	if code, out := names(t, "always (?i)acme\n", "Acme\n", "-text"); code != 1 {
+		t.Errorf("a list with nothing else: exit %d\n%s", code, out)
+	}
+}
+
+// Who made a commit is as public as what it says.
+func TestWhoMadeACommit(t *testing.T) {
+	dir := checkout(t, map[string]string{"README.md": "A shop.\n"})
+	do(t, dir, "switch", "-q", "-c", "field")
+	do(t, dir, "commit", "-q", "--allow-empty", "--author", "A <a@acme.test>", "-m", "One")
+	commit(t, dir, "Two")
+	code, out := names(t, acme, "", "-base", "main", dir)
+	if n := strings.Count(out, "::error::"); code != 1 || n != 1 || !strings.Contains(out, "who made commit ") || strings.Contains(out, "a@acme") {
+		t.Errorf("exit %d, %d places\n%s", code, n, out)
+	}
+}
